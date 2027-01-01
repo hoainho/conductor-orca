@@ -1,0 +1,138 @@
+namespace conductor
+
+fn route_truth(v:std.json.Value) -> bool {
+    if v.is_null() { return false }
+    if v.is_number() { return num(v)!=0.0 }
+    if v.is_bool() { return yes(v) }
+    if v.is_str() { return text(v)!="" }
+    v.len()!=0
+}
+fn probability(v:std.json.Value) -> bool { v.is_number() && num(v)>=0.0 && num(v)<=1.0 }
+fn route_question(c:Cli,task:std.json.Value,table:TableRoute) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } {
+    let notice="Probability (0..1) that this task is high-risk: it touches auth/authz, security, data migration or deletion, deploys or publishing, credentials, payments, or anything hard to undo."
+    let questions=object(["model_route",object(["type",q("choice"),"criteria",table.options.encode()]),
+        "high_risk",object(["type",q("noul"),"instructions",q(notice)])])
+    let state=object(["task",task.encode(),"default",q(table.key),"default_reasons",std.json.encode(table.reasons),"table_flags",std.json.encode(table.flags)])
+    let args:Vec<str>=["--questions",json_line(parsed(questions)),"--state",json_line(parsed(state)),"--purpose","model_route"]
+    for k in ["--profile","--item"] { if c.opts.contains(k) { args.push(k.clone()); args.push(opt(c,k)) } }
+    let reply=judge_cli(args)
+    if reply.code!=0 { return std.json.Value.Null }
+    parsed(reply.out)
+}
+fn decide_model(persist:bool,c:Cli,task:std.json.Value,rules:std.json.Value,policy:std.json.Value) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } fails { Problem,std.sys.IoError } {
+    let jev=val(policy,"jev")
+    if strings(val(jev,"never_decides")).contains("model_route") { fail Problem { message:"Jev never decides 'model_route' (policy jev.never_decides)" } }
+    let tags=strings(val(task,"tags"))
+    if task.get_view("tags").is_some() && (!val(task,"tags").is_array() || tags.len()!=val(task,"tags").len()) { fail Problem { message:"tags must be an array of strings" } }
+    for i in 0..tags.len() {
+        if !elem(val(task,"tags"),i).is_str() { fail Problem { message:"tags must be an array of strings" } }
+    }
+    let role=field(task,"role")
+    let table=table_route(task,rules)?
+    let profile=parsed(optional_arg(c,"--profile"))
+    let item=parsed(optional_arg(c,"--item"))
+    let path="${protected_root()?}/route-decisions.jsonl"
+    let history=audit_routes(path,task,profile,item)?
+    let owner=history.flags.clone()
+    for flag in ["prod","waive_review","new_permission"] { if tags.contains(flag) { owner.push(flag.clone()) } }
+    if table.flags.contains("high_risk") { owner.push("high_risk") }
+    let count=repair_count(task)?
+    let limit="repair_rounds_exhausted"
+    let repair=if count>3 { limit.clone() } else if role=="implement" && count<history.observed { "send_backs_decreased" }
+        else if count>0 && route_lineage(task)?=="" { "repair_round_requires_stable_lineage" } else { "" }
+    let refused=Vec.new<str>()
+    let soft=Vec.new<str>()
+    let limited=table.chain.is_empty()
+    if repair!=limit {
+        let waiver=table.writer!="" && role=="review" && tags.contains("waive_review")
+        if table.flags.contains("cross_family_impossible") && !waiver { refused.push("cross_family_impossible") }
+        if route_truth(val(task,"budget_exceeded")) { refused.push("budget_exceeded") }
+        if repair!="" { refused.push(repair.clone()) }
+        if limited && refused.is_empty() {
+            if count<2 { fit_route(mut table,rules,waiver) }
+            if table.chain.is_empty() { refused.push("context_over_pool_limit") }
+        }
+    }
+    if limited && refused.is_empty() { soft.push("context_over_pool_limit") }
+    let choice="null"
+    let confidence="null"
+    let risk="null"
+    if repair!=limit && refused.is_empty() {
+        if !strings(val(jev,"decides")).contains("model_route") { refused.push("jev_not_authorized_by_policy") }
+        else {
+            let out=route_question(c,task,table)
+            let answers=val(out,"answers")
+            let answer=val(answers,"model_route")
+            let first=val(answer,"choice")
+            let score=val(answer,"confidence")
+            let high=val(val(answers,"high_risk"),"noul")
+            if out.is_null() { refused.push("jev_unavailable") }
+            else if !first.is_str() || !probability(score) || !probability(high) { refused.push("invalid_jev_response") }
+            else {
+                choice=first.encode()
+                confidence=floating(score.as_f64())
+                risk=floating(high.as_f64())
+                if num(high)>=0.5 { owner.push("high_risk") }
+                if table.options.get_view(text(first)).is_none() { refused.push("invalid_choice") }
+                else if text(first)!=table.key { soft.push("deviates_from_table") }
+                if num(score)<(val(jev,"min_confidence").as_f64() ?? 0.7) { soft.push("low_confidence") }
+            }
+        }
+    }
+    if table.flags.contains("sent_back_twice") { soft.push("sent_back_twice") }
+    let permissions=unique_sorted(owner)
+    let flags=table.flags.clone()
+    let reasons=Vec.new<str>()
+    let escalate=repair==limit || (!permissions.is_empty() && refused.is_empty())
+    if repair==limit { reasons.push(limit.clone()) }
+    for flag in permissions { flags.push(flag.clone()); reasons.push(flag.clone()) }
+    if repair!=limit && !permissions.is_empty() { for flag in soft { reasons.push(flag.clone()) } }
+    for flag in refused { flags.push(flag.clone()) }
+    if repair!="" { flags.push(repair.clone()) }
+    let ts="${piece(observed_at(std.time.wall_ns()),0,19)}Z"
+    let fields:Vec<str>=["schema","1","question",q("model_route"),"ts",q(ts),"task",task.encode(),"role",q(role),
+        "default",q(table.key),"choice",q(table.key),"jev_choice",choice,"confidence",confidence,"high_risk_score",risk,
+        "decided_by",q(if escalate || !refused.is_empty() || !soft.is_empty() { "rule_table" } else { "jev" }),
+        "selector",q(table.selector),"fallback_chain",std.json.encode(table.chain),"risk_flags",std.json.encode(unique(flags)),
+        "escalate_to",if escalate { q("owner") } else { "null" },"escalation_reasons",std.json.encode(reasons)]
+    if history.sibling { add_pair(mut fields,"history_flags_not_inherited",array([q("new_permission")])) }
+    if repair==limit {
+        add_pair(mut fields,"approval_instructions",q("repair_rounds_exhausted: ask the owner on this bot's own item (needs-you) to choose \"Duyệt thêm một vòng\" for the next Opus round; use route-decision record --approver owner --owner-ref <event ID>"))
+    } else if !permissions.is_empty() {
+        let prefix=if refused.is_empty() { "" } else { "After correcting the refusal, " }
+        add_pair(mut fields,"approval_exit","4")
+        add_pair(mut fields,"approval_instructions",q("${prefix}ask the owner on this bot's own item (needs-you); once approved, use route-decision record --approver owner --owner-ref <event ID>"))
+    }
+    if !refused.is_empty() { add_pair(mut fields,"refusal_reasons",std.json.encode(refused)) }
+    if !escalate && refused.is_empty() && !soft.is_empty() {
+        add_pair(mut fields,"auto_default","true")
+        add_pair(mut fields,"auto_default_reasons",std.json.encode(soft))
+    }
+    if table.reviewer!="" { add_pair(mut fields,"plan_reviewer",q(table.reviewer)) }
+    let result=object(fields)
+    if persist { route_append(path,parsed(result),profile,item)? }
+    let code=if escalate { 4u8 } else if refused.contains("context_over_pool_limit") { 11u8 } else if !refused.is_empty() { 2u8 } else { 0u8 }
+    Reply { code,out:"${indent_one(result)}\n" }
+}
+fn route_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } {
+    let c=parse_cli("model-route",args,[],[],["--task","--profile","--item"],["--task"])
+    if c.stop is .Some(r) { return r.clone() }
+    try {
+        let path=opt(c,"--task")
+        let raw=if path=="-" { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } else { read(path)? }
+        let task=parse_json(raw)?
+        if !task.is_object() { fail Problem { message:"task must be a JSON object" } }
+        let policy=try { read_json("${policy_dir()}/providers.json")? } catch { Problem { .. }=>std.json.Value.Null }
+        let rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+        let why=rule_error(rules)
+        if why!="" { fail Problem { message:why } }
+        decide_model(true,c,route_task(task),rules,policy)?
+    } catch {
+        Problem { message }=>Reply { code:2,err:"model-route: $message\n" },
+        std.Malformed { .. }=>Reply { code:2,err:"model-route: invalid UTF-8\n" },
+        std.sys.IoError { kind,path }=>{
+            let why=match kind { .Denied=>"[Errno 13] Permission denied",.NotPermitted=>"[Errno 1] Operation not permitted",.IsDir=>"[Errno 21] Is a directory",_=>"cannot access route history" }
+            Reply { code:2,err:"model-route: $why: ${repr(path)}\n" }
+        }
+    }
+}

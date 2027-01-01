@@ -1,0 +1,160 @@
+namespace conductor
+
+struct Gate {
+    r:GateRead, rules:std.json.Value, cfg:std.json.Value, now:f64, data:std.json.Value,
+    events:Vec<str>, notify:bool, tasks:std.json.Value, acct:std.json.Value,
+    notices:std.json.Value, sets:std.json.Value, unmeasured:std.json.Value,
+    low:bool, day:str, virtual:i64, latch:std.json.Value
+}
+fn set_field(mut obj:std.json.Value,k:str,raw:str) { obj=parsed(update_json(obj,[k.clone(),raw.clone()])) }
+fn gate_reserve(g:Gate) -> f64 { if g.low { 0.0 } else { num(val(g.cfg,"reserve")) } }
+fn ga_key(a:Account) -> str { "${a.name}/${a.id}" }
+fn gate_budget(g:Gate,row:std.json.Value) -> str {
+    let .Some(reset)=val(row,"reset_at").as_f64() else { return "null" }
+    let diff=std.f64.max(0.0,reset-g.now)
+    let days=std.f64.max(1.0,std.f64.ceil(diff/86400.0-1e-9)-g.virtual.to_f64()+num(val(row,"vday_base")))
+    gf(std.f64.max(0.0,num(val(row,"last_left"))-gate_reserve(g))/days)
+}
+fn gate_rebudget(mut g:Gate,reset:bool,newday:bool) {
+    let next=Vec.new<str>()
+    for key in keys(g.acct) {
+        let row=val(g.acct,key)
+        if reset && field(row,"incomparable_day")!=g.day { set_field(mut row,"consumed","0.0") }
+        if newday { set_field(mut row,"vday_base","0") }
+        set_field(mut row,"budget",gate_budget(g,row))
+        add_pair(mut next,key,row.encode())
+    }
+    g.acct=parsed(object(next))
+}
+fn gate_expire(v:std.json.Value,mode:str,now:f64) -> std.json.Value {
+    let next=Vec.new<str>()
+    for k in keys(v) {
+        let item=val(v,k)
+        let t=if mode=="" { num(item) } else { val(item,mode).as_f64() ?? now }
+        if t<now-691200.0 && (mode!="ts" || field(item,"status")=="delivered") { continue }
+        if mode=="ts" && field(item,"status")=="in_flight" { set_field(mut item,"status",q("unconfirmed")) }
+        add_pair(mut next,k,item.encode())
+    }
+    parsed(object(next))
+}
+fn gate_observe(mut g:Gate,today:str) {
+    let known=Vec.new<str>()
+    for p in g.r.pools { for a in p.rows { if a.week.is_some() { known.push(ga_key(a)) } } }
+    for id in g.r.unknown { set_field(mut g.unmeasured,id,gf(g.now)) }
+    let remain=Vec.new<str>()
+    for id in keys(g.unmeasured) {
+        if !known.contains(id) && num(val(g.unmeasured,id))>=g.now-691200.0 { add_pair(mut remain,id,val(g.unmeasured,id).encode()) }
+    }
+    g.unmeasured=parsed(object(remain))
+    for p in g.r.pools {
+        let name=p.name.clone()
+        let st=val(g.sets,name)
+        let count=p.anonymous
+        if st.is_null() {
+            let source=field(val(val(g.rules,"pools"),name),"bucket_of")
+            if source=="" { source=name.clone() }
+            let aggregate=val(g.acct,"$name/${token12("$source|aggregate")}")
+            if !aggregate.is_null() || !val(g.acct,"$name/${token12("$source|anon")}").is_null() {
+                st=parsed(object(["count","1","unknown_day",if aggregate.is_null() { "null" } else { q(g.day) }]))
+            }
+        }
+        let unknown=g.day==today && !st.is_null() && (num(val(st,"count"))!=count.to_f64() || field(st,"unknown_day")==today)
+        set_field(mut g.sets,name,object(["count","$count","unknown_day",if unknown { q(today) } else { "null" }]))
+        for a in p.rows {
+            let key=ga_key(a)
+            let old=val(g.acct,key)
+            let last=num(val(old,"last_left"))
+            let moved=if a.reset is .Some(d) && val(old,"reset_at").is_number() { d-num(val(old,"reset_at"))>3600.0 } else { false }
+            let row=old.clone()
+            if a.anon && unknown {
+                if field(old,"incomparable_day")!=today {
+                    row=parsed(object(["pool",q(name),"vday_base","${g.virtual}","incomparable_day",q(today),"consumed","null"]))
+                }
+            } else if old.is_null() || moved || a.left>last+0.05 {
+                row=parsed(object(["pool",q(name),"vday_base","${g.virtual}","consumed","0.0"]))
+            } else if val(old,"consumed").is_number() {
+                set_field(mut row,"consumed",gf(num(val(old,"consumed"))+std.f64.max(0.0,last-a.left)))
+            }
+            row=parsed(update_json(row,["label",q(a.label),"last_left",if a.name=="devin" && a.left==0.0 { "0" } else { gf(a.left) },"reset_at",floating(a.reset),"seen",gf(g.now)]))
+            if (a.anon && unknown) || val(row,"budget").is_null() { set_field(mut row,"budget",gate_budget(g,row)) }
+            set_field(mut g.acct,key,row.encode())
+        }
+    }
+    g.acct=gate_expire(g.acct,"seen",g.now)
+}
+fn gate_complete(g:Gate,p:GatePool,measured:bool) -> bool {
+    if p.rows.is_empty() { return false }
+    if p.name=="devin" {
+        for cid in g.r.active { if !g.r.weeks.contains(cid) { return false } }
+        if measured { for cid in g.r.enabled { if !g.r.weeks.contains(cid) { return false } } }
+        return true
+    }
+    if p.ambiguous { return false }
+    for k in keys(g.acct) {
+        if field(val(g.acct,k),"pool")!=p.name { continue }
+        let found=false
+        for row in p.rows { if k==ga_key(row) { found=true } }
+        if !found { return false }
+    }
+    if measured {
+        for k in keys(g.unmeasured) { if k.starts_with("${p.name}/") { return false } }
+    }
+    true
+}
+fn gate_week_spent(g:Gate,name:str,reserve:f64) -> bool {
+    if name=="devin" {
+        if g.r.enabled.is_empty() { return false }
+        for cid in g.r.enabled {
+            let .Some(w)=g.r.weeks.lookup(cid) else { return false }
+            if w.left>1e-9 && w.left>=reserve-1e-9 { return false }
+        }
+        return true
+    }
+    let p=gate_pool(g.r,name)
+    if !gate_complete(g,p,true) { return false }
+    let labels=Vec.new<str>()
+    for a in p.rows {
+        if a.week.is_none() || ((a.week ?? 0.0)>1e-9 && (a.week ?? 0.0)>=reserve-1e-9) { return false }
+        labels.push(a.label.clone())
+    }
+    for label in strings(val(val(val(g.rules,"pools"),name),"account_labels")) { if !labels.contains(label) { return false } }
+    true
+}
+fn gate_rolled(mut g:Gate) {
+    let today=piece(fmt_ts((g.now+num(val(g.cfg,"day_utc_offset_hours"))*3600.0).to_i64()),0,10)
+    gate_observe(mut g,today)
+    if g.day!=today { g.day=today.clone();g.virtual=0;gate_rebudget(mut g,true,true) }
+    let low=true
+    let recovered=false
+    let limit=num(val(g.cfg,"reserve"))-1e-9
+    for name in strings(val(g.cfg,"exhaustion_pools")) {
+        let p=gate_pool(g.r,name)
+        if name=="devin" {
+            let highest= -1.0
+            for cid in g.r.enabled {
+                if g.r.weeks.lookup(cid) is .Some(w) { highest=std.f64.max(highest,w.left) } else { low=false }
+            }
+            if highest<0.0 || highest>=limit { low=false }
+            if highest>=limit { recovered=true }
+        } else {
+            if p.rows.is_empty() { low=false;continue }
+            let found=Vec.new<str>()
+            let total=0.0
+            for a in p.rows { if !found.contains(ga_key(a)) { found.push(ga_key(a));total+=a.left } }
+            let n=found.len().to_f64()
+            for k in keys(g.acct) { if field(val(g.acct,k),"pool")==name && !found.contains(k) { n+=1.0 } }
+            if total/n>=limit { recovered=true }
+            if total/n>=limit || !gate_complete(g,p,false) { low=false }
+        }
+    }
+    if !g.low && low {
+        g.low=true
+        gate_rebudget(mut g,false,false)
+        if g.notify { gate_notice(mut g,"exhaustion") }
+    } else if g.low && recovered { g.low=false; gate_rebudget(mut g,false,false) }
+}
+fn gate_dump(g:Gate) -> std.json.Value {
+    parsed(update_json(g.data,["schema","2","day",q(g.day),"virtual_day","${g.virtual}","exhaustion_mode",std.json.encode(g.low),
+        "accounts",g.acct.encode(),"sweep",g.latch.encode(),"tasks",g.tasks.encode(),"notices",g.notices.encode(),"anonymous_sets",g.sets.encode(),
+        "unmeasured",g.unmeasured.encode(),"devin_weekly",array(g.r.weekly),"devin_meter",g.r.meter.encode()]))
+}

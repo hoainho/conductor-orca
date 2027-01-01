@@ -1,0 +1,130 @@
+namespace conductor
+struct DispatchError { message:str,code:u8=2,accepted:bool=false,gpt:std.json.Value=.Null }
+struct Dispatch {
+    c:Cli,dry:bool,profile:str,item:str,worktree:str,repo:str="",root:str="",bin:str="",ledger:str="",
+    policy:std.json.Value=.Null,company:std.json.Value=.Null,existing:std.json.Value=.Null,rules:std.json.Value=.Null,
+    decision:std.json.Value=.Null,placement:Vec<str>=[],route:std.json.Value=.Null,task:std.json.Value=.Null,
+    accepted_id:str="",cleanup_error:str="",exact:str="",retained:bool=false,inode:str="",scope:str="",row:std.json.Value=.Null,selected:str="",spec:str="",retry:Vec<str>=[],repair:str="",warning:str=""
+}
+fn dispatch_line(argv:Vec<str>) -> str needs { Codec } {
+    let args=Vec.new<str>()
+    for word in argv { args.push(quoted(word)) }
+    std.text.join(args," ")
+}
+fn dispatch_echo(msg:str) needs { std.sys.Stdio } fails { DispatchError } {
+    try { std.sys.Stdio.write_out(msg)? } catch { std.sys.IoError { .. }=>fail DispatchError { message:"[Errno 32] Broken pipe" } }
+}
+fn dispatch_print(args:Vec<str>) needs { Codec,std.sys.Stdio } fails { DispatchError } { dispatch_echo("${dispatch_line(args)}\n")? }
+fn dispatch_local(group:str,verb:str,args:Vec<str>) -> Vec<str> needs { std.sys.Env } {
+    let out:Vec<str>=[setting("ORCA",setting("ORCA_CLI_COMMAND","orca")),group.clone(),verb.clone(),"--environment","local"]
+    for arg in args { out.push(arg.clone()) }
+    out.push("--json")
+    if group=="orchestration" { out.push("--full") }
+    out
+}
+fn dispatch_run(argv:Vec<str>,input:str,feed:bool,env:Vec<str>) -> Reply needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd=std.sys.command(argv[0])
+    for i in 1u64..argv.len() { std.sys.arg(mut cmd,argv[i]) }
+    if !env.is_empty() { cmd.env=.Some(env.clone()) }
+    let settings=std.sys.SpawnOptions.piped()
+    settings.stderr=.Inherit
+    settings.own_group=false
+    let child=std.sys.spawn_io(cmd,settings)?
+    let buf=std.bytes.Bytes.new()
+    try {
+        if feed {
+            let body=std.bytes.Bytes.new()
+            body.push_str(input)
+            child.write_all(body)?
+        }
+        child.close_stdin()
+        while child.read_stdout_some(mut buf)?>0 {}
+    } catch { std.sys.IoError { kind,path }=>{ child.abort();fail std.sys.IoError { kind,path } } }
+    let r=child.close()?
+    Reply { code:match r.status { .Code(n)=>n,_=>1u8 },out:std.text.from_utf8_lossy(buf.view_of()).replace("\r\n","\n").replace("\r","\n") }
+}
+fn dispatch_envelope(r:Reply,start:bool,mut warning:str) -> std.json.Value fails { DispatchError } {
+    if r.code!=0 && !(start && r.code==1) {
+        warning.push(r.out)
+        fail DispatchError { code:7,message:"Orca refused or did not confirm the command; inspect its receipt before retrying" }
+    }
+    let obj=try { parse_json(r.out)? } catch { Problem { .. }=>fail DispatchError { code:7,message:"Orca returned no readable receipt; do not retry blindly" } }
+    if !obj.is_object() || !route_truth(val(obj,"ok")) || !val(obj,"result").is_object() {
+        warning.push(r.out)
+        fail DispatchError { code:7,message:"Orca returned no confirmed result; do not retry blindly" }
+    }
+    obj
+}
+fn dispatch_show(args:Vec<str>,mut warning:str) -> std.json.Value needs { std.sys.Process } fails { std.sys.IoError,DispatchError } {
+    val(dispatch_envelope(dispatch_run(args,"",false,[])?,false,mut warning)?,"result")
+}
+fn dispatch_need(data:std.json.Value,key:str) -> std.json.Value fails { DispatchError } {
+    if data.get_view(key).is_none() { fail DispatchError { message:repr(key) } }
+    val(data,key)
+}
+fn dispatch_preflight(mut d:Dispatch) needs { Codec,std.sys.Env,std.sys.Process,std.sys.Fs } fails { DecisionScope,std.sys.IoError } {
+    d.company=active_profile(d.profile)?
+    try {
+        let repo=opt(d.c,"--repo")
+        if !repo.starts_with("id:") {
+            let r=dispatch_show(dispatch_local("repo","show",["--repo",repo.clone()]),mut d.warning)?
+            repo="id:${text(dispatch_need(dispatch_need(r,"repo")?,"id")?)}"
+        }
+        d.repo=repo.clone()
+        let repos=val(d.company,"repos")
+        let allowed=false
+        for i in 0..repos.len() { if field(elem(repos,i),"orca_repo")==repo { allowed=true;break } }
+        if !allowed { fail DecisionScope { message:"repo $repo is not in profile ${d.profile}" } }
+        if d.worktree=="new-child" || d.worktree=="new-top-level" {
+            d.placement=["--worktree",d.worktree.clone(),"--repo",repo.clone()]
+            return
+        }
+        let r=dispatch_show(dispatch_local("worktree","show",["--worktree",d.worktree.clone()]),mut d.warning)?
+        let tree=dispatch_need(r,"worktree")?
+        if "id:${text(dispatch_need(tree,"repoId")?)}"!=repo { fail DecisionScope { message:"worktree does not belong to the requested repo" } }
+        let stable="id:${text(dispatch_need(tree,"id")?)}"
+        if d.c.opts.contains("--decision") && d.worktree!=stable { fail DecisionScope { message:"expected the resolved worktree ID on the receipt" } }
+        d.placement=["--worktree",stable]
+        d.existing=tree
+    } catch { DispatchError { message,.. }=>fail DecisionScope { message },_=>? }
+}
+fn dispatch_scope_report(d:Dispatch,error:str) -> str needs { Codec,std.sys.Fs } {
+    let task=try { read_json(opt(d.c,"--task-json"))? } catch { Problem { .. }=>.Null }
+    if !task.is_object() { task=parsed("{}") }
+    let tags=strings(val(task,"tags"))
+    let flags=Vec.new<str>()
+    for k in ["prod","new_permission","waive_review"] { if tags.contains(k) { flags.push(k.clone()) } }
+    if route_truth(val(task,"high_risk")) || intersects(tags,strings(val(d.rules,"high_risk_tags"))) { flags.push("high_risk") }
+    let raw_tags=val(task,"tags")
+    let valid=task.get_view("tags").is_none() || (raw_tags.is_array() && tags.len()==raw_tags.len())
+    for i in 0..raw_tags.len() { if !elem(raw_tags,i).is_str() { valid=false } }
+    if !valid { flags=[];task=parsed("{}") }
+    if task.get_view("lineage").is_some() && field(task,"lineage").trim()=="" { task=parsed("{}") }
+    let history=try { audit_routes("${d.root}/route-decisions.jsonl",task,parsed(q(d.profile)),parsed(q(d.item)))?.flags.clone() } catch {
+        Problem { .. } | std.sys.IoError { .. }=>Vec.new<str>()
+    }
+    flags=unique_sorted(union_keys(flags,history))
+    if flags.is_empty() { return "" }
+    let info=object(["refusal_reasons",array([q("scope_refused")]),"error",q(error),"escalate_to","null","escalation_reasons",std.json.encode(flags),
+        "approval_exit","4","approval_instructions",q("After correcting scope, use a valid scoped receipt or ask the owner on this bot's own item (needs-you); once approved, use route-decision record --approver owner --owner-ref <event ID>")])
+    "${ascii_state(parsed(info))}\n"
+}
+fn dispatch_harness(sel:str) -> (str,str) needs { Codec } fails { DispatchError } {
+    let full=if sel.contains(":") { sel.clone() } else { "$sel:high" }
+    if !matches("^[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+\\z",full) { fail DispatchError { message:"expected a provider/model selector with optional :level" } }
+    let name=provider(full)
+    if name=="anthropic" && full.starts_with("anthropic/claude-") { return ("claude",model_part(full)) }
+    if name=="openai-codex" || name=="devin" || name=="minimax-code" { return ("omp",full) }
+    fail DispatchError { message:"unsupported subscription provider: $name" }
+}
+fn dispatch_provider(d:Dispatch,role:str,pool:str) -> str {
+    if !strings(val(d.company,"providers_allowed")).contains(pool) { return "profile ${d.profile} does not allow $pool" }
+    if !strings(val(val(val(d.policy,"providers"),pool),"allowed_roles")).contains(role) { return "$pool is not allowed for role $role" }
+    ""
+}
+fn dispatch_require(d:Dispatch,role:str,sel:str) fails { DispatchError,DecisionError } {
+    let msg=dispatch_provider(d,role,provider(sel))
+    if msg=="" { return }
+    if !d.decision.is_null() { fail DecisionError { message:msg } }
+    fail DispatchError { message:"$msg; correct the provider policy or requested route" }
+}

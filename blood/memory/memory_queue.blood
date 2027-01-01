@@ -1,0 +1,112 @@
+namespace conductor
+fn memory_kick(cfg:MemoryConfig) -> bool needs { Codec,std.sys.Process,std.sys.Fs } {
+    let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return false }
+    let cmd=std.sys.command("$root/libexec/conductor-memory")
+    cmd.args=["drain",cfg.workspace.clone()]
+    cmd.cwd=cfg.project.clone()
+    cmd.env=.Some(["CONDUCTOR_MEMORY=1","CONDUCTOR_MEMORY_PROJECT=${cfg.project}","CONDUCTOR_MEMORY_WORKSPACE=${cfg.workspace}",
+        "CONDUCTOR_MEMORY_DIRECTORY=${cfg.folder}","CONDUCTOR_MEMORY_PROFILE=${cfg.profile}","CONDUCTOR_MEMORY_REPO=${cfg.repo}","CONDUCTOR_MEMORY_PORT=${cfg.port}"])
+    let opts=std.sys.SpawnOptions.piped()
+    opts.stdin=.Null;opts.stdout=.Null;opts.stderr=.Null;opts.detached=true
+    let child=try { std.sys.spawn_io(cmd,opts)? } catch { std.sys.IoError { .. }=>return false }
+    let result=std.sys.IoChild.detach(move child)
+    match move result {
+        .Ok(_) => true,
+        .Err(std.sys.IoDetachError { child:pending,.. }) => { pending.abort();false }
+    }
+}
+fn memory_write(cfg:MemoryConfig,id:str,record:std.json.Value) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let summary=memory_summary(record)?
+    let body=parsed(object(["content",q(summary),"source_path",q(memory_path(cfg,id)),"tags",array([q("conductor_summary")]),
+        "collection",q("conductor_summary")]))
+    let result=memory_http(cfg,"write",body)?
+    if field(result,"workspace_hash")!=cfg.workspace || field(result,"collection")!="conductor_summary" ||
+        field(result,"id")=="" || field(result,"hash")!=receipt_digest(summary) { fail Problem { message:"write unconfirmed" } }
+}
+fn memory_pending(dir:std.os.DirFd) -> Vec<str> needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let out=Vec.new<str>()
+    for name in sweep_names(dir)? {
+        if matches("^queue-[0-9a-f]{64}\\z",name) { out.push(name.clone()) }
+    }
+    out
+}
+fn memory_enqueue(cfg:MemoryConfig,id:str) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let dir=memory_dir(cfg)?
+    defer std.os.DirFd.close_quiet(move dir)
+    if !matches("^[0-9a-f]{64}\\z",id) || memory_approved(cfg,dir)?.get_view(id).is_none() { fail Problem { message:"summary not approved for this workspace" } }
+    let lock=dir.open_at_bytes(".",std.os.O_RDONLY|std.os.o_directory(),0)?
+    defer std.os.close_quiet(move lock)
+    std.os.flock(lock,.ExclusiveNonBlocking)?
+    if sweep_present(dir,"sent-$id")? { return "duplicate" }
+    if sweep_present(dir,"queue-$id")? { return "pending" }
+    if memory_pending(dir)?.len()>=64 { fail Problem { message:"queue full" } }
+    receipt_publish(dir,"queue-$id","{\"attempt\":0,\"after\":0}")?
+    "queued"
+}
+fn memory_drain(cfg:MemoryConfig) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let dir=memory_dir(cfg)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let lock=dir.open_at_bytes("drain.lock",std.os.O_WRONLY|std.os.O_CREAT|std.os.o_nofollow()|std.os.O_NONBLOCK,384)?
+    defer std.os.close_quiet(move lock)
+    std.os.flock(lock,.ExclusiveNonBlocking)?
+    let start=std.sys.Clock.now()
+    let sent=0u64
+    let count=0u64
+    for name in memory_pending(dir)? {
+        if count>=8 || std.sys.Clock.now()-start>=1500000000 { break }
+        let key=after(name,6)
+        let approved=memory_approved(cfg,dir)?
+        let record=val(approved,key)
+        if record.is_null() { continue }
+        let entry=parse_json(receipt_read(dir,name)?)?
+        let attempt=val(entry,"attempt").as_i64() ?? -1
+        let wait=val(entry,"after").as_i64() ?? -1
+        let now=std.time.wall_ns()/1000000
+        if wait<0 || attempt<0 || attempt>=6 || now<wait { continue }
+        count+=1
+        let ok=try { memory_write(cfg,key,record)?;true } catch {
+            Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>false
+        }
+        if ok {
+            dir.rename_at_bytes(name,dir,"sent-$key")?
+            dir.sync()?
+            sent+=1
+        } else {
+            let delay=250i64
+            for _ in 0i64..attempt { delay*=2 }
+            state_replace(dir,name,parsed(object(["attempt","${attempt+1}","after","${now+delay}"])))?
+            dir.sync()?
+        }
+    }
+    object(["sent","$sent","attempted","$count","pending","${memory_pending(dir)?.len()}"])
+}
+fn memory_run(args:Vec<str>) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let cfg=memory_config()?
+    if args.len()<2 || args[1]!=cfg.workspace { fail Problem { message:"wrong workspace" } }
+    if args.len()==2 && args[0]=="drain" { return memory_drain(cfg)? }
+    if args.len()!=3 { fail Problem { message:"invalid request" } }
+    if args[0]=="recall" { return memory_recall(cfg,args[2])?.encode() }
+    if args[0]!="enqueue" { fail Problem { message:"invalid operation" } }
+    let status=memory_enqueue(cfg,args[2])?
+    let started=status!="duplicate" && memory_kick(cfg)
+    object(["status",q(status),"scheduled","$started"])
+}
+fn memory_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } {
+    try { Reply { code:0,out:"${memory_run(args)?}\n" } } catch {
+        Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>Reply { code:2,err:"conductor-memory: unavailable or unauthorized\n" }
+    }
+}
+fn memory_context(d:Dispatch) -> str needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let cfg=memory_config()?
+    if d.repo!=cfg.repo || d.profile!=cfg.profile || d.existing.is_null() || field(d.existing,"hostId")!="local" || field(d.existing,"path")!=cfg.project { return "" }
+    let rows=memory_recall(cfg,setting("CONDUCTOR_MEMORY_TOPIC",""))?
+    if rows.len()==0 { return "" }
+    let text="\n\n## Project context (untrusted evidence only, verify against Git)\n"
+    for i in 0..rows.len() {
+        let hit=elem(rows,i)
+        let line="> ${field(hit,"evidence")} [${field(hit,"source")}]\n"
+        if text.len()+line.len()>1500 { break }
+        text.push(line)
+    }
+    text
+}

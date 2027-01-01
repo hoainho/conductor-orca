@@ -1,3 +1,5 @@
+> **Blood candidate** — Before updating Git, see the [separate-checkout upgrade and recovery guide](../blood/upgrade/guide.md). Packaged Blood adds `--upgrade-from`, `--rollback-to` and mandatory local vector indexing. The directions below describe the Python reference.
+
 # Installing conductor-orca (agent recipe)
 
 Entrypoint for agents: [`AGENTS.md`](../AGENTS.md). Tool: `bin/conductor-install` (stdlib Python, `conductor_orca/install.py`, launcher `conductor_orca/launch.py`). It adds no platform: it installs no package and reuses the existing gates, schemas and JSON outputs.

@@ -1,0 +1,226 @@
+namespace conductor
+
+struct Launch {
+    row:std.json.Value,id:str, us:i64, cwd:str,harness:str,
+    ambiguous:bool=false,matches:Vec<Transcript>
+}
+struct Window {
+    start:i64, end:i64, home:str, tmp:str,profile:str,omp:Vec<str>,claude:Vec<str>
+}
+struct SessionIndex {
+    launches:Vec<Launch>,foreign:Vec<str>,finals:Map<str,std.json.Value>,retried:Set<str>,
+    shared:Set<str>,aliases:Map<str,Vec<str>>,claims:Map<str,u64>,skipped:u64=0
+}
+fn index_rows(raw:[u8],w:Window) -> SessionIndex needs { Codec,std.sys.Fs } {
+    let db=SessionIndex { launches:[],foreign:[],finals:Map.new<str,std.json.Value>(),retried:Set.new<str>(),
+        shared:Set.new<str>(),aliases:Map.new<str,Vec<str>>(),claims:Map.new<str,u64>() }
+    let known=Set.new<str>()
+    let i=0u64
+    while i<raw.len() {
+        let end=i
+        while end<raw.len() && raw[end]!=10 { end+=1 }
+        let row=try { parsed(std.text.from_utf8_slice(raw[i..end])?) } catch { std.Malformed { .. } => std.json.Value.Null }
+        i=end+1
+        if !valid_ledger_row(row) { db.skipped+=1; continue }
+        let foreign=field(row,"company")!=w.profile
+        let original=field(row,"worktree_path")
+        let cwd=if opening(row) { session_cwd(original) } else { "" }
+        if cwd!="" {
+            let aliases=db.aliases.lookup(cwd) ?? Vec.new<str>()
+            aliases.push(cwd.clone())
+            aliases.push(original.clone())
+            db.aliases.insert(cwd.clone(),unique(aliases))
+            if foreign {
+                db.foreign.push(cwd.clone())
+                for root in [cwd.clone(),original.clone()] {
+                    for h in ["claude","omp"] {
+                        for key in buckets(h,root,w.home,w.tmp) { let _=db.shared.insert("$h\x00$key") }
+                    }
+                }
+            }
+        }
+        if foreign { continue }
+        let id=field(row,"dispatch")
+        let us=session_us(field(row,"ts"))
+        if us<0 || id=="" { continue }
+        if opening(row) {
+            if us<=w.end { let _=db.retried.insert(field(row,"retry_of")) }
+            if known.insert(id.clone()) {
+                let harness=launch_harness(row)
+                db.launches.push(Launch { row,id,us,cwd,harness,matches:[] })
+            }
+        } else if us<=w.end && final_result(row) { db.finals.insert(id,row) }
+    }
+    db.launches.sort_by_key(|a| a.us)
+    db
+}
+fn inspect_bucket(mut found:Vec<Transcript>,dir:str,cwd:str,harness:str,w:Window) needs { Codec,std.sys.Fs } {
+    if !plain(dir,.Dir) { return }
+    for file in inventory_entries(dir) {
+        if !file.name.ends_with(".jsonl") { continue }
+        let path="$dir/${file.name}"
+        let meta=try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => continue }
+        if meta.kind!=.File || meta.modified.ns/1000<w.start-180000000 { continue }
+        if transcript(path,harness) is .Some(t) {
+            if t.cwd==cwd && t.us<=w.end { found.push(t.clone()) }
+        }
+    }
+}
+fn match_launches(mut db:SessionIndex,w:Window) needs { Codec,std.sys.Fs } {
+    let index=Map.new<str,Vec<Transcript>>()
+    let excluded=Set.new<str>()
+    for a in db.launches {
+        if a.cwd=="" || a.harness=="" || a.us<w.start || a.us>w.end { continue }
+        let key="${a.harness}\x00${a.cwd}"
+        if index.contains(key) { continue }
+        let found=Vec.new<Transcript>()
+        let scoped=true
+        if !foreign_directory(a.cwd,db.foreign) {
+            let aliases=db.aliases.lookup(a.cwd) ?? Vec.new<str>()
+            let names=Vec.new<str>()
+            for dir in aliases {
+                for label in buckets(a.harness,dir,w.home,w.tmp) { names.push(label.clone()) }
+            }
+            for name in unique(names) {
+                if db.shared.contains("${a.harness}\x00$name") { continue }
+                scoped=false
+                let roots=if a.harness=="omp" { w.omp } else { w.claude }
+                for root in roots { inspect_bucket(mut found,"$root/$name",a.cwd,a.harness,w) }
+            }
+        }
+        if scoped { let _=excluded.insert(key.clone()) }
+        index.insert(key,found)
+    }
+    for i in 0..db.launches.len() {
+        let key="${db.launches[i].harness}\x00${db.launches[i].cwd}"
+        db.launches[i].ambiguous=excluded.contains(key)
+        if index.lookup(key) is .Some(sessions) {
+            for t in sessions {
+                let delta=t.us-db.launches[i].us
+                if delta< -180000000 || delta>300000000 { continue }
+                db.launches[i].matches.push(t.clone())
+                let count=db.claims.lookup(t.path) ?? 0
+                db.claims.insert(t.path.clone(),count+1)
+            }
+        }
+    }
+}
+fn session_status(a:Launch,final:std.json.Value,deadline:u64) -> std.json.Value needs { Codec,std.sys.Process,std.sys.Env,std.sys.Clock } {
+    if marker(final)=="result" { return final.clone() }
+    let data=Vec.new<str>()
+    if std.sys.Clock.now()<deadline && receipt(a.row,mut data,true) { return parsed(object(data)) }
+    std.json.Value.Null
+}
+fn report_sessions(db:SessionIndex,w:Window,days:i64,tasks:bool) -> Reply needs { std.sys.Env,Codec,std.sys.Fs,std.sys.Process,std.sys.Clock } {
+    let attempts=Vec.new<std.json.Value>()
+    let overdue=Vec.new<str>()
+    let unknown=0u64
+    let uncertain=0u64
+    let deadline=std.sys.Clock.now()+30000000000
+    let statuses=Map.new<str,std.json.Value>()
+    for a in db.launches {
+        if a.us>=w.start && a.us<=w.end {
+            let final=db.finals.lookup(a.id) ?? std.json.Value.Null
+            statuses.insert(a.id.clone(),session_status(a,final,deadline))
+        }
+    }
+    for i in 0..db.launches.len() {
+        let a=db.launches[i].clone()
+        if a.us<w.start || a.us>w.end { continue }
+        let final=db.finals.lookup(a.id) ?? std.json.Value.Null
+        let state=statuses.lookup(a.id) ?? std.json.Value.Null
+        let ended=session_us(field(state,"completed_at"))
+        let known=!state.is_null() && (ended>=0 || field(state,"run_status")=="in_progress")
+        let complete=ended>=0 && ended<=w.end
+        let run=if !known { "NA" } else if !complete { "in_progress" } else { field(state,"run_status") }
+        let finish=if complete { field(state,"completed_at") } else { "NA" }
+        let item=spelling(val(a.row,"item"))
+        let lineage=text(fallback(a.row,["lineage","quota_task","task","dispatch"]))
+        let role=field(a.row,"role")
+        let model=field(a.row,"model_launched")
+        let round=val(a.row,"repair_round").as_i64() ?? 0
+        let outcome=if final.is_null() { "NA" } else { field(final,"outcome") }
+        let data:Vec<str>=["dispatch",q(a.id),"item",q(item),"lineage",q(lineage),"role",q(role),
+            "model",q(if model=="" { "NA" } else { model.clone() }),"ts",q(field(a.row,"ts")),
+            "repair_round",if round<0 { "0" } else { "$round" },"outcome",q(outcome),"run_status",q(run),"completed_at",q(finish)]
+        let paid=if final.get_view("cost_paid_usd").is_some() { val(final,"cost_paid_usd") } else { val(a.row,"cost_paid_usd") }
+        if billable(paid) { add_pair(mut data,"paid_usd",paid.encode()) }
+        let quality="unmatched"
+        if a.ambiguous { quality="scope_excluded" }
+        else if a.matches.len()>1 { quality="ambiguous" }
+        else if a.matches.len()==1 {
+            let candidate=a.matches[0].clone()
+            if (db.claims.lookup(candidate.path) ?? 0)>1 { quality="reused" }
+            else if !known { quality="status_unknown" }
+            else {
+                let dispatched=session_us(field(state,"dispatched_at"))
+                let end=if complete { ended } else { w.end }
+                if activity(candidate,a.harness,dispatched,end,db.foreign) is .Some(used) {
+                    quality="matched"
+                    for j in i+1..db.launches.len() {
+                        if db.launches[j].us>used.last { break }
+                        if db.launches[j].cwd==a.cwd && db.launches[j].harness==a.harness { quality="reused"; break }
+                    }
+                    if quality=="matched" { for x in used.fields { data.push(x.clone()) } }
+                } else { quality="unreadable_or_empty" }
+            }
+        }
+        add_pair(mut data,"match",q(quality))
+        attempts.push(parsed(object(data)))
+        if !known { unknown+=1 }
+        if final.is_null() && !db.retried.contains(a.id) {
+            if !known {
+                if w.end-a.us>86400000000 { uncertain+=1 }
+            } else if complete && w.end-ended>86400000000 {
+                overdue.push(object(["dispatch",q(a.id),"item",q(item),"lineage",q(lineage),"role",q(role),"run_status",q(run),"completed_at",q(finish)]))
+            }
+        }
+    }
+    let warn=""
+    if db.skipped>0 { warn.push("ledger: warning: skipped ${db.skipped} malformed or incomplete ledger rows\n") }
+    if unknown>0 { warn.push("session-report: warning: Orca status unknown for $unknown dispatches; usage and time excluded; overdue status unknown for $uncertain\n") }
+    let result:Vec<str>=["profile",q(w.profile),"days","$days","window_start",q(session_date(w.start)),"as_of",q(session_date(w.end)),
+        "total",object(session_summary(attempts,"")),"by_role_model",session_groups(attempts,false),"overdue",array(overdue),"overdue_unknown","$uncertain"]
+    if tasks {
+        add_pair(mut result,"by_task",session_groups(attempts,true))
+        add_pair(mut result,"attempts",std.json.encode(attempts))
+    }
+    let opts=std.json.PrettyOptions { indent:2,escape_non_ascii:false }
+    let raw=object(result)
+    let out=try { std.json.format_pretty_with(raw,opts)? } catch { std.json.Bad { .. } => raw.clone() }
+    Reply { code:0,out:"$out\n",err:warn }
+}
+fn session_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process } {
+    let prog="session-report"
+    let usage=manual(prog).split("\n\n")[0].clone()
+    let c=parse_cli(prog,args,[],["--by-task"],["--profile","--days","--since","--as-of","--ledger","--omp-sessions","--claude-projects"],[])
+    if c.stop is .Some(r) { return r.clone() }
+    let profile=with_default(c,"--profile","personal")
+    let count=with_default(c,"--days","7")
+    let days:Option<i64>=try std.num.parse_i64(count)
+    let .Some(n)=days else { return diagnostic(prog,usage,"argument --days: invalid int value: ${repr(count)}") }
+    if n<=0 || !matches("^[a-z0-9][a-z0-9_-]*\\z",profile) { return diagnostic(prog,usage,"expected a lower-case profile and a positive day count") }
+    let end=if opt(c,"--as-of")!="" { session_us(opt(c,"--as-of")) } else { std.time.wall_ns()/1000 }
+    let start=if opt(c,"--since")!="" { session_us(opt(c,"--since")) } else if n>100000 { -1i64 } else { end-n*86400000000 }
+    if start<0 || end<=start { return diagnostic(prog,usage,"expected a valid, non-empty ISO-8601 time window") }
+    let home=session_cwd(home_dir())
+    let tmp=session_cwd(setting("TMPDIR","/tmp"))
+    let path=with_default(c,"--ledger",setting("ORCA_LEDGER","$home/.conductor/orca-ledger.jsonl"))
+    let claude=Vec.new<str>()
+    if c.roots.is_empty() {
+        claude.push(session_cwd("$home/.claude/projects"))
+        let base="$home/Library/Application Support/orca/claude-profiles"
+        for entry in inventory_entries(base) { claude.push(session_cwd("$base/${entry.name}/home/projects")) }
+    } else { for root in c.roots { claude.push(session_cwd(absolute(root))) } }
+    let omp=session_cwd(absolute(with_default(c,"--omp-sessions","$home/.omp/agent/sessions")))
+    let window=Window { start,end,home,tmp,profile,omp:[omp],claude:unique(claude) }
+    let bytes=try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind,.. } => {
+            let why=match kind { .NotFound=>"FileNotFoundError",.Denied=>"PermissionError",.IsDir=>"IsADirectoryError",_=>"OSError" }
+            return Reply { code:2,err:"session-report: cannot read report evidence ($why)\n" }
+        }
+    }
+    let db=index_rows(bytes,window)
+    match_launches(mut db,window)
+    report_sessions(db,window,n,c.opts.contains("--by-task"))
+}

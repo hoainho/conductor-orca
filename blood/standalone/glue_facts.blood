@@ -1,0 +1,109 @@
+namespace conductor
+
+struct ReportFact { at:u64,kind:str,value:str }
+struct FactScan { facts:Vec<ReportFact>,numbers:Vec<str> }
+fn clean_link(value:str) -> str {
+    let n=value.len()
+    let ends=".,;:!?)]}>'\""
+    while n>0 && value.byte(n-1)<128 && ends.contains(piece(value,n-1,n)) {
+        if value.byte(n-1)==41 && piece(value,0,n).split(")").len()<=piece(value,0,n).split("(").len() { break }
+        n-=1
+    }
+    piece(value,0,n)
+}
+fn glue_facts(raw:str,params:std.json.Value) -> FactScan needs { Codec } {
+    let masked=raw.clone()
+    let found=Vec.new<ReportFact>()
+    let numbers=Vec.new<str>()
+    let known=Set.new<str>()
+    let names:Vec<str>=["URL","ID","ID_KV","PR","PATH","SHA","ITEM","NUMBER","STATUS","NUM_TOKEN"]
+    let labels:Vec<str>=["url","id","id","pr_ref","path","sha","id","number","status","number"]
+    for index in 0..names.len() {
+        let kind=labels[index].clone()
+        let pattern=field(params,names[index])
+        if index==2 { pattern=pattern.replace("([\\w:.-]+)","\\K[\\w:.-]+") }
+        if index==6 { pattern=pattern.replace("(\\d+)","\\K\\d+") }
+        let h=Codec.compile(pattern)
+        defer Codec.close_re(h)
+        let start=0u64
+        let finish=0u64
+        let at=0u64
+        let from=0u64
+        let next=""
+        while at<masked.len() && Codec.search(h,masked,at,mut start,mut finish)>=0 {
+            if finish<=at { break }
+            at=finish
+            let v=piece(masked,start,finish)
+            if index==9 { numbers.push(v); continue }
+            if index==0 { v=clean_link(v) }
+            if index==4 {
+                while v.ends_with(".") { v=piece(v,0,v.len()-1) }
+                if !v.starts_with("/") && !v.starts_with("~/") && !v.starts_with("./") && !v.starts_with("../") &&
+                    !matches("[^\\W\\d_]",v) && !strings(val(params,"KNOWN_DIRS")).contains(std.text.lower(v.split("/")[0])) { continue }
+            }
+            if v=="" { continue }
+            if index<7 {
+                next.push(piece(masked,from,start))
+                for _ in 0..v.len() { next.push(" ") }
+                from=start+v.len()
+            }
+            if index==8 {
+                v=if matches("(?i)^send\\s+back\\z",v) { "SEND BACK" } else { std.text.upper(v) }
+            }
+            if known.insert("$kind\x00$v") { found.push(ReportFact { at:start,kind:kind.clone(),value:v }) }
+        }
+        if from>0 { next.push(after(masked,from)); masked=next }
+    }
+    found.sort_by_key(|f|f.at)
+    FactScan { facts:found,numbers:unique(numbers) }
+}
+fn fact_list(scan:FactScan) -> str {
+    let out=Vec.new<str>()
+    for f in scan.facts { out.push(object(["type",q(f.kind),"value",q(f.value)])) }
+    array(out)
+}
+fn compare_layout(source:str,scan:FactScan,out:str,params:std.json.Value) -> Vec<std.json.Value> needs { Codec } {
+    let issues=Vec.new<std.json.Value>()
+    if codes(out).len()>2*codes(source).len()+500 { issues.push(parsed(object(["code",q("too_long"),"type","null","value","null"]))) }
+    let result=glue_facts(out,params)
+    let allowed=Set.new<str>()
+    let numbers=Set.new<str>()
+    for n in scan.numbers { let _=numbers.insert(n.clone()) }
+    let statuses=Set.new<str>()
+    for f in result.facts { if f.kind=="status" { let _=statuses.insert(f.value.clone()) } }
+    for f in scan.facts {
+        let _=allowed.insert("${f.kind}\x00${f.value}")
+        if f.kind=="pr_ref" { let _=numbers.insert(f.value.split("#")[1].clone()) }
+        if f.kind=="id" && matches("^\\d+\\z",f.value) { let _=numbers.insert(f.value.clone()) }
+        let quoted_value=f.value.replace("\\E","\\E\\\\E\\Q")
+        let present=if f.kind=="status" { statuses.contains(f.value) } else { matches("(?<![\\w/@.])\\Q$quoted_value\\E(?![\\w/-]|\\.\\w)",out) }
+        if !present { issues.push(parsed(object(["code",q("missing"),"type",q(f.kind),"value",q(f.value)]))) }
+    }
+    for f in result.facts {
+        if f.kind!="number" && !allowed.contains("${f.kind}\x00${f.value}") {
+            issues.push(parsed(object(["code",q("invented"),"type",q(f.kind),"value",q(f.value)])))
+        }
+    }
+    result.numbers.sort()
+    for n in result.numbers {
+        if !numbers.contains(n) { issues.push(parsed(object(["code",q("invented"),"type",q("number"),"value",q(n)]))) }
+    }
+    issues
+}
+fn fact_note(issues:Vec<std.json.Value>) -> str {
+    let names:Vec<str>=["missing","invented","empty","too_long"]
+    let labels:Vec<str>=["thiếu","thừa","rỗng","quá dài"]
+    let parts=Vec.new<str>()
+    for i in 0..names.len() {
+        let kinds=Vec.new<str>()
+        for f in issues {
+            if field(f,"code")==names[i] { kinds.push(if field(f,"type")=="" { names[i].clone() } else { field(f,"type") }) }
+        }
+        if !kinds.is_empty() {
+            let tags=unique(kinds)
+            tags.sort()
+            parts.push("${labels[i]} ${kinds.len()} (${std.text.join(tags,", ")})")
+        }
+    }
+    "bản trình bày lại bị loại vì lệch dữ kiện: ${std.text.join(parts,"; ")}; giữ nguyên bản gốc ở trên."
+}

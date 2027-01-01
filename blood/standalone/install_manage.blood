@@ -1,0 +1,81 @@
+namespace conductor
+fn manage_operation(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let dry=sub=="plan"
+    let path="${site.target}/.conductor-orca"
+    let special=c.opts.contains("--upgrade-from") || c.opts.contains("--rollback-to")
+    let status=c.opts.contains("--status") || c.opts.contains("--recall")
+    upgrade_check(!(special && status),"choose either a migration or status")?
+    if !c.opts.contains("--rollback-to") && sub!="uninstall" && sweep_free(site.target)?<33554432 {
+        fail Problem { message:"less than 32 MiB free; leave the install in place, provide space and retry" }
+    }
+    if special {
+        let mark=std.os.DirFd.open_dir_nofollow(path)?
+        defer std.os.DirFd.close_quiet(move mark)
+        let _=upgrade_stat(mark,".",16384)?
+        return upgrade_apply(site,c,mark,dry)?
+    }
+    if sub=="uninstall" {
+        if kind_of("$path/.blood-v1",.Dir) {
+            upgrade_check(install_integrity(site)?.trusted,"keep all files; finish the original upgrade or rollback before uninstall")?
+        }
+        return remove_install(site)?
+    }
+    if status {
+        let result=index_install(site,true,true,opt(c,"--recall"))?
+        let integrity=install_integrity(site)?
+        let ok=integrity.trusted && num(val(parsed(result),"pending"))==0.0
+        return ops_status(site,result,ok,kind_of("$path/.blood-v1",.Dir))
+    }
+    let m=read_manifest(site,false)?
+    let active=site.clone()
+    if !m.is_null() {
+        upgrade_check(field(m,"status")=="complete","Incomplete installation. Run uninstall with the same target and checkout, keep state and inspect any conflicts, then repeat install and verify.")?
+        let saved=val(m,"inputs")
+        if !c.opts.contains("--policy-dir") && !c.opts.contains("--omp-config") {
+            active.inputs=saved.clone()
+            let _=safe_target(site.target,site.root,saved)?
+        }
+        if kind_of("$path/.blood-v1",.Dir) {
+            upgrade_check(canonical_json(saved)==canonical_json(active.inputs) && (!c.opts.contains("--with-omp-rules") ||
+                yes(val(val(m,"options"),"with_omp_rules"))),"rollback snapshot pins inputs and rules")?
+            let check=apply_install(active,c,true)?
+            upgrade_check(field(parsed(check.out),"verdict")=="unchanged","use the original upgrade command to resume a snapshot")?
+        }
+    }
+    prereq(active.inputs)?
+    let preview=apply_install(active,c,true)?
+    let memory=index_install(active,dry,false,"")?
+    if !dry && num(val(parsed(memory),"pending"))>0.0 { return index_pending(memory) }
+    let report=if dry { preview } else { apply_install(active,c,false)? }
+    report.out="${pretty(update_json(parsed(report.out),["memory",memory]),2)}\n"
+    report
+}
+fn manage_locks(site:Installation,c:Cli,sub:str,state:std.os.DirFd,idx:u64) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let files:Vec<str>=["orca-ledger.jsonl","judge.log","otel.log","documents.jsonl","decisions.jsonl","checkpoints.jsonl","outcomes.jsonl"]
+    if idx==files.len() { return manage_operation(site,c,sub)? }
+    let n=files[idx].clone()
+    if !sweep_present(state,n)? { return manage_locks(site,c,sub,state,idx+1)? }
+    let _=upgrade_stat(state,n,32768)?
+    let f=state.open_at_bytes(n,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
+    defer std.os.close_quiet(move f)
+    try { std.os.flock(f,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail Problem { message:"active state writer; stop jobs and retry" } }
+    manage_locks(site,c,sub,state,idx+1)?
+}
+fn manage(site:Installation,c:Cli,sub:str) -> Reply needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let project=sweep_parent("${site.target}/.conductor-orca")?
+    defer std.os.DirFd.close_quiet(move project)
+    let lock=project.open_at_bytes(".",std.os.O_RDONLY|std.os.o_directory(),0)?
+    defer std.os.close_quiet(move lock)
+    try { std.os.flock(lock,.ExclusiveNonBlocking)? } catch { std.os.Errno { .. }=>fail Problem { message:"project busy; retry after current maintenance" } }
+    if sweep_present(project,".conductor-orca")? {
+        let _=upgrade_stat(project,".conductor-orca",16384)?
+        let mark=project.open_dir_at_nofollow(".conductor-orca")?
+        defer std.os.DirFd.close_quiet(move mark)
+        if sweep_present(mark,"state")? {
+            let state=mark.open_dir_at_nofollow("state")?
+            defer std.os.DirFd.close_quiet(move state)
+            return manage_locks(site,c,sub,state,0)?
+        }
+    }
+    manage_operation(site,c,sub)?
+}

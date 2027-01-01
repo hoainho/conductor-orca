@@ -1,0 +1,135 @@
+namespace conductor
+fn hook_key(v:std.json.Value) -> str {
+    if v.is_array() {
+        let stamp=text(elem(v,0))
+        let digest=text(elem(v,1))
+        if digest=="" || digest=="N" || digest=="?" || stamp.contains(";") { return stamp }
+        return digest
+    }
+    if text(v)=="" { "D" } else { text(v) }
+}
+fn hook_scope_key(old:std.json.Value,new:std.json.Value) -> str {
+    if (old.is_null() || text(old)=="D") && new.is_array() { return "created:${text(elem(new,0))}" }
+    if (new.is_null() || text(new)=="D") && old.is_array() { return "deleted:${text(elem(old,0))}" }
+    hook_key(new)
+}
+fn hook_equal(old:std.json.Value,new:std.json.Value) -> i32 {
+    if old==new { return 1 }
+    if old.is_null() || new.is_null() { return 0 }
+    let a=hook_content(old)
+    let b=hook_content(new)
+    if old.is_array() && new.is_array() {
+        let x=text(elem(old,0))
+        let y=text(elem(new,0))
+        if text(a)=="?" || text(b)=="?" { return if a==b && x==y { 1 } else { 0 } }
+        if a.is_null() || b.is_null() || text(a)=="N" || text(b)=="N" { return if x==y { 1 } else { 0 } }
+        if (x.contains(";") || y.contains(";")) && x.split(";")[0]!=y.split(";")[0] { return 0 }
+    }
+    if text(old).starts_with("big:") && new.is_array() {
+        let stamp=sweep_token(text(elem(new,0)),";")
+        let parts=stamp.split(":")
+        if parts.len()>=4 && after(text(old),4)==std.text.join(parts.slice(0,parts.len()-4),":") { return 1 }
+        return 0
+    }
+    if old.is_str() && !hook_list(["D","N","?"]).contains(text(old)) && b.is_null() { return -1 }
+    if a==b { 1 } else { 0 }
+}
+fn sweep_token(raw:str,sep:str) -> str { let parts=raw.split(sep);parts[parts.len()-1].clone() }
+fn hook_delta(old:std.json.Value,new:std.json.Value) -> (Vec<str>,Vec<str>) {
+    let a=hook_files(old)
+    let b=hook_files(new)
+    let changed=Vec.new<str>()
+    let unknown=Vec.new<str>()
+    for path in union_keys(keys(a),keys(b)) {
+        let same=hook_equal(val(a,path),val(b,path))
+        if same==0 { changed.push(path.clone()) }
+        if same<0 { unknown.push(path.clone()) }
+    }
+    (changed,unknown)
+}
+fn hook_rollback(wt:str,base:str,current:std.json.Value,mine:Vec<str>,against:Vec<str>) -> (Vec<str>,Vec<str>) needs { std.sys.Process,std.sys.Env } {
+    let clean=Vec.new<str>()
+    let deleted=Vec.new<str>()
+    for path in mine {
+        if field(current,path)=="D" { deleted.push(path.clone()) }
+        if !against.contains(path) && val(current,path).is_array() { clean.push(path.clone()) }
+    }
+    if clean.is_empty() && deleted.is_empty() { return ([],[]) }
+    let tree=try { hook_git(wt,["ls-tree","-rz",base.clone()])? } catch { Problem { .. }=>return ([],[]) }
+    let restored=Vec.new<str>()
+    let present=Set.new<str>()
+    for row in tree.split("\x00") {
+        if !row.contains("\t") { continue }
+        let path=after(row,locate(row,"\t")+1)
+        let _=present.insert(path.clone())
+        if !clean.contains(path) { continue }
+        let stamp=text(elem(val(current,path),0)).split(";")[0].clone()
+        let mode=try { std.num.parse_i64(sweep_token(stamp,":"))? } catch { std.Malformed { .. } | std.Overflow { .. }=>continue }
+        let expected=if (mode&61440)==40960 { "120000" } else if (mode&128)!=0 { "100755" } else { "100644" }
+        if ((mode&61440)==40960 || (mode&61440)==32768) && expected==row.split(" ")[0] { restored.push(path.clone()) }
+    }
+    let gone=Vec.new<str>()
+    for name in deleted { if !present.contains(name) { gone.push(name.clone()) } }
+    (restored,gone)
+}
+fn hook_moved(wt:str,from:str,to:str,mark:std.json.Value) -> Vec<str> needs { Codec,std.sys.Process,std.sys.Env,std.sys.Fs } fails { Problem } {
+    let parents=Map.new<str,Vec<str>>()
+    let range="$from..$to"
+    for line in hook_git(wt,["rev-list","--parents",range.clone()])?.lines() {
+        let parts=line.split(" ")
+        parents.insert(parts[0].clone(),parts.slice(1,parts.len()))
+    }
+    let moves=hook_git(wt,["log","-g","--no-show-signature","--date=raw","--format=%H %gd%x1f%gs","HEAD","--"])?.lines()
+    let count=moves.len()
+    if mark.is_array() {
+        let same=Vec.new<u64>()
+        for i in 0..moves.len() { if moves[i].split("\x1f")[0]==text(elem(mark,0)) { same.push(i) } }
+        let n=(elem(mark,1).as_i64() ?? 0).to_u64()
+        if n==0 || n>same.len() { return [] }
+        count=same[same.len()-n]
+    }
+    if count==0 { return [] }
+    let own=hook_git(wt,["rev-list",range.clone(),"--not","--remotes"])?.lines()
+    for i in 0..count {
+        let row=moves[i].clone()
+        let sha=row.split(" ")[0].clone()
+        let subject=if row.contains("\x1f") { after(row,locate(row,"\x1f")+1) } else { "" }
+        if parents.contains(sha) && !matches("^(?:${guard_head_move_re()})",subject) && !own.contains(sha) { own.push(sha.clone()) }
+    }
+    let diff:Vec<str>=["diff","--name-only","-z","--no-renames","--no-ext-diff","--no-textconv"]
+    let incoming=Vec.new<str>()
+    if own.contains(to) {
+        for sha in own {
+            let tips=parents.get(sha) ?? []
+            for tip in tips {
+                if own.contains(tip) || tip==from { continue }
+                let cmd=diff.clone();cmd.push("$from...$tip")
+                incoming=union_keys(incoming,hook_git(wt,cmd)?.split("\x00"))
+            }
+        }
+    } else if parents.len()>0 || hook_git(wt,["rev-list","-n1",to.clone(),"--not","--remotes"])?=="" {
+        let cmd=diff.clone();cmd.push(from.clone());cmd.push(to.clone())
+        incoming=hook_git(wt,cmd)?.split("\x00")
+    } else { return [] }
+    if incoming.is_empty() { return [] }
+    let exclude=Vec.new<str>()
+    if !own.is_empty() {
+        let cmd:Vec<str>=["log","--no-show-signature","--no-walk","--root","--format=","--name-only","-z","-c","--no-renames"]
+        for sha in own { cmd.push(sha.clone()) }
+        exclude=hook_git(wt,cmd)?.split("\x00")
+    }
+    diff.push(to.clone())
+    exclude=union_keys(exclude,hook_git(wt,diff)?.split("\x00"))
+    let tree=Map.new<str,str>()
+    for row in hook_git(wt,["ls-tree","-rtz",to.clone()])?.split("\x00") {
+        if row.contains("\t") && row.contains(" ") { tree.insert(after(row,locate(row,"\t")+1),row.split(" ")[1].clone()) }
+    }
+    let allowed=Vec.new<str>()
+    for path in incoming {
+        if path=="" || exclude.contains(path) { continue }
+        let kind=tree.get(path) ?? ""
+        if kind=="blob" || kind=="commit" || (try { kind=="tree" && std.sys.Fs.lstat("$wt/$path")?.kind==.Dir } catch { std.sys.IoError { kind:k,.. }=>k==.NotFound || k==.NotDir }) ||
+            (try { let _=std.sys.Fs.lstat("$wt/$path")?;false } catch { std.sys.IoError { kind:k,.. }=>k==.NotFound || k==.NotDir }) { allowed.push(path.clone()) }
+    }
+    allowed
+}

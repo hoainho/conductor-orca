@@ -1,0 +1,105 @@
+namespace conductor
+// The stage journal identifies exactly one inode. Never replace a concurrent
+// writer's destination when restoring an interrupted transaction.
+struct Leftovers { rows:Vec<std.json.Value>=[],restored:Vec<str>=[] }
+fn sweep_scope(rel:str) -> bool {
+    let parts=rel.split("/")
+    if parts.contains("..") || parts.contains(".") || parts.contains("") || rel.contains("\x00") { return false }
+    if parts.len()==1 { return sweep_hook(rel) }
+    if parts.len()==2 { return parts[0]=="scratch" || parts[0]=="checkpoints" }
+    parts.len()==3 && parts[0]=="claude-dispatch" && parts[2]=="scratch"
+}
+fn sweep_move(src:std.os.DirFd,old:str,dst:std.os.DirFd,name:str) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let code=Codec.renameatx(src.raw_fd(),"$old\x00",dst.raw_fd(),"$name\x00",4)
+    if code!=0 { fail Problem { message:disk_errno(code,name) } }
+    dst.sync()?
+    if src.raw_fd()!=dst.raw_fd() { src.sync()? }
+}
+fn sweep_private_dir(dir:std.os.DirFd,name:str) -> std.os.DirFd needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let fd=dir.open_dir_at_nofollow(name)?
+    let info=try { fd.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)? } catch {
+        std.os.Errno { code }=>{ std.os.DirFd.close_quiet(move fd);fail std.os.Errno { code } }
+    }
+    let uid=std.os.current_euid()
+    if uid.is_none() || std.sys.stat_uid(info)!=(uid ?? 0) || (std.sys.stat_mode(info)&63)!=0 {
+        std.os.DirFd.close_quiet(move fd)
+        fail Problem { message:"stage must be owned and private" }
+    }
+    move fd
+}
+fn sweep_wipe(dir:std.os.DirFd,name:str) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    if name=="" || name=="." || name==".." || name.contains("/") { fail Problem { message:"invalid stage entry" } }
+    if !sweep_present(dir,name)? { return }
+    let st=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+    if std.sys.stat_dev(st)!=std.sys.stat_dev(dir.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?) { fail Problem { message:"mount inside staged unit" } }
+    if (std.sys.stat_mode(st)&61440)!=16384 { dir.unlink_at(name,0)?;return }
+    let child=dir.open_dir_at_nofollow(name)?
+    defer std.os.DirFd.close_quiet(move child)
+    let info=child.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?
+    if std.sys.stat_ino(st)!=std.sys.stat_ino(info) || std.sys.stat_dev(st)!=std.sys.stat_dev(info) { fail Problem { message:"staged directory changed" } }
+    if (std.sys.stat_mode(st)&448)!=448 { std.os.fchmod(child.raw_fd(),(std.sys.stat_mode(st).to_u32()&4095)|448)? }
+    for item in sweep_names(child)? { sweep_wipe(child,item)? }
+    if std.sys.stat_ino(dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?)!=std.sys.stat_ino(st) { fail Problem { message:"staged directory changed" } }
+    dir.unlink_at(name,std.os.AT_REMOVEDIR)?
+}
+fn sweep_inode(st:std.sys.CStat) -> str { "[${std.sys.stat_dev(st)},${std.sys.stat_ino(st)}]" }
+fn sweep_intent(parent:std.os.DirFd,name:str,rel:str,tree:SweepTree,stage:std.os.DirFd) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let expected="[${tree.dev},${tree.ino}]"
+    if !sweep_scope(rel) || !sweep_present(parent,name)? || sweep_inode(parent.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?)!=expected ||
+        std.sys.stat_dev(stage.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?)!=tree.dev { fail Problem { message:"unit changed before staging" } }
+    let raw=ascii_state(parsed(object(["source",q(rel),"inode",expected])))
+    let fd=stage.open_at_bytes("intent",std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    defer std.os.close_quiet(move fd)
+    std.os.write_all(fd,raw)?
+    std.os.sync(fd)?
+    stage.sync()?
+    sweep_move(parent,name,stage,"payload")?
+}
+fn sweep_pending(root:std.os.DirFd,state:str,apply:bool,ps:ProcessView) -> Leftovers needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let out=Leftovers {}
+    if !sweep_present(root,".sweep-stage")? { return out }
+    let stage=sweep_private_dir(root,".sweep-stage")?
+    defer std.os.DirFd.close_quiet(move stage)
+    for name in sweep_names(stage)? {
+        let folder="$state/.sweep-stage/$name"
+        let rel=""
+        let why=try {
+            let fd=sweep_private_dir(stage,name)?
+            defer std.os.DirFd.close_quiet(move fd)
+            let marker=if sweep_present(fd,"delete")? { "delete" } else { "intent" }
+            if sweep_present(fd,"payload")? {
+                let st=fd.fstatat("payload",std.os.AT_SYMLINK_NOFOLLOW)?
+                if sweep_kind(fd,marker)?!=32768 { fail Problem { message:"not a regular stage journal" } }
+                let doc=parse_json(sweep_read_at(fd,marker)?)?
+                rel=field(doc,"source")
+                if !sweep_scope(rel) || val(doc,"inode").encode()!=sweep_inode(st) { fail Problem { message:"stage journal does not match payload" } }
+                if !apply || sweep_touches(ps,disk_key(folder)?) {
+                    out.rows.push(parsed(object(["path",q(folder),"state",q(marker),"source",q(rel)])))
+                    continue
+                }
+                if marker=="intent" {
+                    if rel.contains("/") {
+                        let parent=sweep_folder(root,parent_dir(rel).split("/"),0,false)?
+                        defer std.os.DirFd.close_quiet(move parent)
+                        sweep_move(fd,"payload",parent,sweep_leaf(rel))?
+                    } else { sweep_move(fd,"payload",root,rel)? }
+                    out.restored.push("$state/$rel")
+                }
+            } else {
+                for entry in sweep_names(fd)? {
+                    if entry!="delete" && entry!="intent" && entry!="intent.tmp" && !entry.starts_with("bundle-") && !entry.ends_with(".json") {
+                        fail Problem { message:"unrecognized stage payload" }
+                    }
+                }
+            }
+            if apply { sweep_wipe(stage,name)? }
+            else { out.rows.push(parsed(object(["path",q(folder),"state",q("temporary")]))) }
+            ""
+        } catch { Problem { message }=>message.clone(),std.os.Errno { code }=>disk_errno(code,name) }
+        if why!="" {
+            out.rows.push(parsed(object(["path",q(folder),"state",q("retained"),"reason",q(why),"source",if sweep_scope(rel) { q(rel) } else { "null" }])))
+        }
+    }
+    if apply { stage.sync()? }
+    out
+}

@@ -1,0 +1,82 @@
+namespace conductor
+fn hook_record(f:std.json.Value,payload:std.json.Value,pre:bool) -> std.json.Value {
+    let event=setting_or_default(field(payload,"hook_event_name"),if pre { "PreToolUse" } else { "PostToolUse" })
+    let verdict=setting_or_default(field(f,"decision"),if pre { "deny" } else { "flag" })
+    let row=parsed(object(["flag",val(f,"flag").encode(),"rule",val(f,"rule").encode(),"decision",q(verdict),"hook_event",q(event),
+        "tool",val(payload,"tool_name").encode(),"session_id",val(payload,"session_id").encode(),"cwd",val(payload,"cwd").encode(),"reason",val(f,"reason").encode()]))
+    if field(f,"path")!="" { set_field(mut row,"path",val(f,"path").encode()) }
+    if val(f,"paths").len()>0 { set_field(mut row,"paths",std.json.encode(hook_take(strings(val(f,"paths")),50))) }
+    let input=val(payload,"tool_input")
+    if val(input,"command").is_str() {
+        let cmd=field(input,"command")
+        let words=std.text.split_whitespace(cmd)
+        set_field(mut row,"command_sha256",q(receipt_digest(cmd)))
+        set_field(mut row,"command_len","${codes(cmd).len()}")
+        set_field(mut row,"command_name",q(if words.is_empty() { "" } else { sweep_leaf(words[0]) }))
+    } else if field(input,"file_path")!="" { set_field(mut row,"target",val(input,"file_path").encode()) }
+    row
+}
+fn guard_run(payload:std.json.Value,pre:bool) -> Reply needs { Codec,std.sys.Random,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc } fails { Problem } {
+    let errors=""
+    if pre && !guard_post_tools().contains(field(payload,"tool_name")) { return Reply { code:0 } }
+    let p=guard_paths(payload)?
+    let findings=Vec.new<str>()
+    let keys=Vec.new<str>()
+    let session=field(payload,"session_id")
+    let ask=true
+    if pre {
+        findings=guard_pre(payload,p)?
+        for s in findings { if field(parsed(s),"decision")!="ask" { ask=false } }
+        if ask { let _=hook_track(p,payload,true,mut errors) }
+    } else {
+        for s in hook_track(p,payload,false,mut errors) {
+            let f=parsed(s)
+            let tokens=strings(val(f,"keys"))
+            if tokens.is_empty() { tokens.push("${field(f,"flag")}|${field(f,"path")}") }
+            let fresh=try { strings(seen_action("peek",session,tokens)?) } catch {
+                Problem { message }=>{ errors.push("conductor guard: could not read the de-duplication state ($message)\n");tokens.clone() },
+                std.os.Errno { code }=>{ errors.push("conductor guard: could not read the de-duplication state (${guard_os(code)})\n");tokens.clone() }
+            }
+            if !fresh.is_empty() {
+                findings.push(s.clone())
+                for token in fresh { keys.push(token.clone()) }
+            }
+        }
+    }
+    if findings.is_empty() { return Reply { code:0,err:errors } }
+    let written=true
+    let reasons=Vec.new<str>()
+    for s in findings {
+        let f=parsed(s)
+        reasons.push(field(f,"reason"))
+        let why=try { let _=append_flag(hook_record(f,payload,pre))?;"" } catch { Problem { message }=>message,std.os.Errno { code }=>guard_os(code) }
+        if why!="" { written=false;errors.push("conductor guard: could not write the flag ledger ($why); the decision still applies\n") }
+    }
+    if !pre && written && !keys.is_empty() {
+        let why=try { let _=seen_action("mark",session,keys)?;"" } catch { Problem { message }=>message,std.os.Errno { code }=>guard_os(code) }
+        if why!="" { errors.push("conductor guard: could not record the de-duplication state ($why)\n") }
+    }
+    let reason=std.text.join(reasons,"\n")
+    let body=if pre {
+        object(["hookSpecificOutput",object(["hookEventName",q("PreToolUse"),"permissionDecision",q(if ask { "ask" } else { "deny" }),"permissionDecisionReason",q(reason)])])
+    } else if field(payload,"hook_event_name")=="PostToolUseFailure" {
+        object(["hookSpecificOutput",object(["hookEventName",q("PostToolUseFailure"),"additionalContext",q(reason)])])
+    } else { object(["decision",q("block"),"reason",q(reason)]) }
+    Reply { code:0,err:errors,out:"${json_line(parsed(body))}\n" }
+}
+fn hook_internal(mode:str,kind:str,message:str) -> Reply needs { std.sys.Env } {
+    Reply { code:if setting("CONDUCTOR_GUARD_FAIL_OPEN","")=="1" { 0u8 } else if mode=="pre" { 2u8 } else { 1u8 },
+        err:"conductor guard ($mode) internal error: $kind: $message\n" }
+}
+fn guard_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Random,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc,std.sys.Stdio } {
+    if args.len()!=1 || (args[0]!="pre" && args[0]!="post") { return Reply { code:2,err:"usage: conductor_guard.py pre|post  (hook JSON on stdin)\n" } }
+    let mode=args[0].clone()
+    let raw=try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. }=>return hook_internal(mode,"ValueError","invalid input")
+    }
+    let payload=try { parse_json(raw)? } catch { Problem { message }=>return hook_internal(mode,"JSONDecodeError",message) }
+    if !payload.is_object() { return hook_internal(mode,"ValueError","hook input is not a JSON object") }
+    try { guard_run(payload,mode=="pre")? } catch {
+        Problem { message }=>hook_internal(mode,if message.contains("tool_input") { "TypeError" } else { "ValueError" },message)
+    }
+}

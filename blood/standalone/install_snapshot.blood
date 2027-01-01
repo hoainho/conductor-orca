@@ -1,0 +1,145 @@
+namespace conductor
+
+fn legacy_wrapper(tool:str) -> str {
+    install_wrapper(tool).replace("exec \"","exec python3 -B \"").replace("launch\"","launch.py\"")
+}
+fn upgrade_check(ok:bool,msg:str) fails { Problem } {
+    if !ok { fail Problem { message:msg.clone() } }
+}
+fn upgrade_stat(d:std.os.DirFd,n:str,kind:u16) -> u32 needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    let st=d.fstatat(n,std.os.AT_SYMLINK_NOFOLLOW)?
+    let m=std.sys.stat_mode(st)
+    let uid=std.os.current_euid()
+    upgrade_check(uid.is_some() && std.sys.stat_uid(st)==(uid ?? 0) && (m&61440)==kind &&
+        (kind==40960 || (m&3602)==0) && (kind==16384 || std.sys.stat_nlink(st)==1) &&
+        (kind!=32768 || std.sys.stat_size(st)<=1048576),"unsafe owner, type, links, size or permissions: $n")?
+    m.to_u32()&511
+}
+fn upgrade_file(d:std.os.DirFd,n:str,mode:u32) -> str needs { std.os.Libc } fails { Problem,std.os.Errno } {
+    upgrade_check(upgrade_stat(d,n,32768)?==mode,"unexpected mode: $n")?
+    sweep_read_at(d,n)?
+}
+fn upgrade_put(d:std.os.DirFd,n:str,text:str,mode:u32) needs { std.os.Libc } fails { std.os.Errno } {
+    let fd=d.open_at_bytes(n,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    defer std.os.close_quiet(move fd)
+    std.os.fchmod(fd.borrow().raw_fd(),mode)?
+    std.os.write_all(fd,text)?
+    std.os.sync(fd)?
+    d.sync()?
+}
+fn upgrade_bin(dir:std.os.DirFd) -> bool needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let _=upgrade_stat(dir,"bin",16384)?
+    let bin=dir.open_dir_at_nofollow("bin")?
+    defer std.os.DirFd.close_quiet(move bin)
+    upgrade_check(sweep_names(bin)?.len()==installed_tools().len(),"unexpected bin contents")?
+    let old=true
+    let modern=true
+    for tool in installed_tools() {
+        let data=upgrade_file(bin,tool,493)?
+        if data!=legacy_wrapper(tool) { old=false }
+        if data!=install_wrapper(tool) { modern=false }
+    }
+    upgrade_check(old || modern,"modified or incomplete wrappers")?
+    modern
+}
+struct Upgrade { before:str,after:str,config:str,links:Vec<Entry>,root:str,legacy:str,mark:str,mode:u32 }
+fn upgrade_info(site:Installation,oldroot:str,raw:str,mark:std.os.DirFd,rollback:bool) -> Upgrade needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
+    let corrupt="Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying."
+    let restore="Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout."
+    let m=try { parse_json(raw)? } catch { Problem { .. }=>fail Problem { message:corrupt.clone() } }
+    let tk=val(m,"toolkit")
+    let sha=field(tk,"commit")
+    upgrade_check(validate(m,install_manifest_schema()).is_empty() && field(m,"status")=="complete" &&
+        field(m,"target")==site.target && !m.get_view("next").is_some(),corrupt)?
+    upgrade_check(sha=="844e5a0427026e605097df9c1ef7f3b1f6049fee" || sha=="39f3e3b432c0abaca352bc638798f39101717fdb",
+        "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.")?
+    upgrade_check(field(tk,"root")==oldroot && kind_of(oldroot,.Dir) && kind_of("$oldroot/conductor_orca/launch.py",.File),restore)?
+    upgrade_check(std.sys.Fs.resolve(oldroot)?==oldroot,restore)?
+    let inputs=val(m,"inputs")
+    let cfg=config_body(inputs)
+    valid_config(parsed(cfg),"config.json")?
+    upgrade_check(upgrade_file(mark,"config.json",493)?==cfg,"preserve edited config manually before upgrade")?
+    let _=safe_target(site.target,oldroot,inputs)?
+    let _=safe_target(site.target,site.root,inputs)?
+    if !rollback { prereq(inputs)? }
+    upgrade_check(kind_of("${site.root}/conductor_orca/launch",.File),"missing packaged launcher. Keep the original installation and supply the complete Blood package.")?
+    upgrade_check(oldroot!=site.root,"Same-path replacement cannot prove historical execution. Keep writers stopped and preserve this project. Restore the pristine original Git checkout at its recorded path and use a separate Blood checkout. Run historical verify before resuming work.")?
+    let original=try { checkout_data(oldroot)? } catch { Missing { .. }=>fail Problem { message:restore.clone() } }
+    if oldroot!=site.root {
+        upgrade_check(field(original,"commit")==sha && !yes(val(original,"dirty")) && !kind_of("$oldroot/native-bin",.Dir),restore)?
+        for name in installed_tools() {
+            let command="$oldroot/bin/$name"
+            let source=query("",["-C",oldroot.clone(),"rev-parse","${sha}:bin/$name"])
+            let actual=query("",["-C",oldroot.clone(),"hash-object","--no-filters",command.clone()])
+            upgrade_check(source.ok && actual.ok && source.body==actual.body && std.sys.Fs.lstat(command)?.kind==.File,restore)?
+        }
+    }
+    let dest=Installation { root:site.root.clone(),target:site.target.clone(),inputs:inputs.clone() }
+    let entries=desired(dest,yes(val(val(m,"options"),"with_omp_rules")))?
+    let old=all_entries(m)
+    upgrade_check(entries.len()==old.len(),"legacy entry count mismatch")?
+    let next=Vec.new<std.json.Value>()
+    let links=Vec.new<Entry>()
+    for e in entries {
+        let prior=e.clone()
+        let tool=wrapper_name(e.rel)
+        if tool!="" { prior.body=legacy_wrapper(tool) }
+        if e.kind=="symlink" {
+            prior.body="$oldroot${after(e.body,site.root.len())}"
+            if e.body!=prior.body { links.push(e.clone()) }
+            if e.rel!=".conductor-orca/toolkit" {
+                upgrade_check(kind_of(prior.body,.File) && kind_of(e.body,.File),"missing OMP rule")?
+            }
+        }
+        let found=false
+        for recorded in old {
+            if field(recorded,"path")!=e.rel { continue }
+            let created=yes(val(recorded,"created"))
+            upgrade_check(!found && canonical_json(recorded)==canonical_json(entry_description(prior,created)),"unrecognized legacy entry")?
+            found=true
+            next.push(entry_description(e,created))
+        }
+        upgrade_check(found,"missing legacy entry")?
+    }
+    let updated=parsed(update_json(m,["toolkit",checkout_data(site.root)?.encode(),"entries",merged_entries(next)]))
+    let new_manifest="${pretty(canonical_json(updated),2)}\n"
+    Upgrade { before:raw.clone(),after:new_manifest,config:cfg,links,root:site.root.clone(),legacy:oldroot.clone(),
+        mark:"${site.target}/.conductor-orca",mode:upgrade_stat(mark,"bin",16384)? }
+}
+fn upgrade_swap(a:std.os.DirFd,n:str,b:std.os.DirFd,other:str) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let rc=Codec.renameatx(a.raw_fd(),"$n\x00",b.raw_fd(),"$other\x00",2)
+    upgrade_check(rc==0,"atomic exchange failed; rerun the same command or rollback")?
+    a.sync()?
+    b.sync()?
+}
+fn upgrade_links(u:Upgrade,mark:std.os.DirFd,stage:str,rollback:bool,apply:bool) -> bool needs { Codec,std.os.Libc,std.sys.Fs } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let complete=true
+    for link in u.links {
+        let name=sweep_leaf(link.rel)
+        let live=install_path(parent_dir(u.mark),link.rel)?
+        let owner=sweep_parent(live)?
+        defer std.os.DirFd.close_quiet(move owner)
+        let _=upgrade_stat(owner,name,40960)?
+        let target=std.sys.Fs.read_link(live)?
+        let prior="${u.legacy}${after(link.body,u.root.len())}"
+        upgrade_check(target==prior || target==link.body,"modified link: $name")?
+        let new_link=target==link.body
+        if new_link==rollback { complete=false }
+        if stage=="" { upgrade_check(!new_link,"missing backup for switched link")?;continue }
+        let backup=sweep_private_dir(mark,stage)?
+        defer std.os.DirFd.close_quiet(move backup)
+        let _=upgrade_stat(backup,"link-$name",40960)?
+        let other=std.sys.Fs.read_link("${u.mark}/$stage/link-$name")?
+        upgrade_check(other==if new_link { prior.clone() } else { link.body.clone() },"broken link backup")?
+        if apply && new_link==rollback { upgrade_swap(owner,name,backup,"link-$name")? }
+    }
+    if u.links.is_empty() {
+        for e in all_entries(parsed(u.before)) {
+            if field(e,"kind")=="symlink" {
+                let p=install_path(parent_dir(u.mark),field(e,"path"))?
+                upgrade_check(std.sys.Fs.read_link(p)?==field(e,"target"),"modified rule")?
+            }
+        }
+    }
+    complete
+}

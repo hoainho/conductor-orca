@@ -1,0 +1,146 @@
+namespace conductor
+
+fn optional_arg(c: Cli, key: str) -> str { if c.opts.contains(key) { q(opt(c,key)) } else { "null" } }
+fn json_line(v: std.json.Value) -> str {
+    let parts = Vec.new<str>()
+    if v.is_array() {
+        for i in 0..v.len() { parts.push(json_line(elem(v,i))) }
+        return "[${std.text.join(parts,", ")}]"
+    }
+    if v.is_object() {
+        for k in keys(v) { parts.push("${q(k)}: ${json_line(val(v,k))}") }
+        return "{${std.text.join(parts,", ")}}"
+    }
+    v.encode()
+}
+fn jev_span(c: Cli, answer: std.json.Value, confidence: std.json.Value, elapsed: str, failed: bool) needs { std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Env, std.os.Libc } fails { Problem,std.sys.IoError,std.os.Errno } {
+    let latency = parsed(elapsed)
+    if !latency.is_number() || num(latency) < 0.0 { fail Problem { message:"jev span skipped: ValueError" } }
+    let usage = val(answer,"usage")
+    let answers = val(answer,"answers")
+    let model = if field(answer,"model") != "" { q(field(answer,"model")) } else { optional_arg(c,"--model") }
+    let count = if answers.is_array() || answers.is_object() { answers.len() } else { 0 }
+    let attrs: Vec<str> = ["conductor.item",optional_arg(c,"--item"),"conductor.purpose",optional_arg(c,"--purpose"),
+        "conductor.answer_count","$count","conductor.latency_s",floating(latency.as_f64()),
+        "gen_ai.usage.input_tokens",val(usage,"input_tokens").encode(),"gen_ai.usage.output_tokens",val(usage,"output_tokens").encode(),
+        "gen_ai.request.model",model]
+    let total: f64 = 0.0
+    let n: f64 = 0.0
+    let low = std.json.Value.Null
+    for key in keys(confidence) {
+        let x = val(confidence,key)
+        if x.is_number() {
+            if low.is_null() || num(x) < num(low) { low = x.clone() }
+            total += num(x)
+            n += 1.0
+        }
+    }
+    if n > 0.0 {
+        attrs.push("conductor.confidence_min")
+        attrs.push(low.encode())
+        attrs.push("conductor.confidence_mean")
+        attrs.push(floating(.Some(total/n)))
+    }
+    if failed { attrs.push("error.type"); attrs.push(q("JevError")) }
+    let profile = opt(c,"--profile")
+    if profile == "" { profile = setting("CONDUCTOR_PROFILE","personal") }
+    let end = std.time.wall_ns()
+    let duration = num(latency)*1000000000.0
+    if duration > end.to_f64() { fail Problem { message:"jev span skipped: ValueError" } }
+    let s = Span { name:"conductor.jev",profile,attrs:parsed(object(attrs)),start:end-duration.to_i64(),end,error:failed }
+    let body = payload(s,std.sys.Random.bytes(16)?,std.sys.Random.bytes(8)?)
+    post_span(endpoint(),body)?
+}
+fn judge_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } {
+    let logged=false
+    run_judge(args,mut logged)
+}
+fn run_judge(args: Vec<str>,mut logged:bool) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.os.Libc } {
+    let c = parse_cli("jev-ask",args,[],[],["--questions","--state","--profile","--item","--purpose","--model","--timeout"],["--questions"])
+    if c.stop is .Some(r) { return r.clone() }
+    let timeout = 10.0f64
+    let pass_timeout = false
+    if c.opts.contains("--timeout") {
+        let raw = opt(c,"--timeout")
+        let parsed_timeout = try { std.num.parse_f64(raw)? }
+            catch { std.Malformed { .. } => return diagnostic("jev-ask",manual("jev-ask").split("\n\n")[0],"argument --timeout: invalid float value: ${repr(raw)}") }
+        if parsed_timeout != 0.0 { timeout = parsed_timeout; pass_timeout = true }
+    }
+    let questions = opt(c,"--questions")
+    if !questions.trim().starts_with("{") {
+        questions = try { read(questions)? }
+          catch { Problem { message } => return Reply { code:2,err:"jev-ask: cannot read questions file: $message\n" } }
+    }
+    let qlog = if questions.trim().starts_with("{") { parsed(questions).encode() } else { q(questions) }
+    let external = setting("CONDUCTOR","${home_dir()}/Document/Personal/conductor/scripts/conductor.py")
+    // Like v9, invoke the configured script as Python input even when it is
+    // mode 0600. Never attempt to execute the file or to change its mode.
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd,external)
+    for arg in ["judge","--questions",questions.clone()] { std.sys.arg(mut cmd,arg) }
+    for k in ["--state","--model"] {
+        if c.opts.contains(k) && (k == "--state" || opt(c,k) != "") { std.sys.arg(mut cmd,k); std.sys.arg(mut cmd,opt(c,k)) }
+    }
+    if pass_timeout { std.sys.arg(mut cmd,"--timeout"); std.sys.arg(mut cmd,floating(.Some(timeout))) }
+    std.sys.timeout(mut cmd,std.f64.clamp((timeout*3.0+10.0)*1e9,1.0,9e18).to_u64())
+    let invocation=cmd.args.clone()
+    let start = std.time.wall_ns()
+    let failure = ""
+    let answer = std.json.Value.Null
+    try {
+        let r = std.sys.run_bytes(cmd,std.u64.MAX)?
+        if r.status != std.sys.Exit.Code(0) {
+            failure = diagnostic_text(r.stderr,r.stdout)
+            if failure == "" { failure = "conductor judge failed" }
+        } else {
+            answer = try { parse_json(std.text.from_utf8_lossy(r.stdout))? }
+                catch { Problem { .. } => {
+                    failure = "unparseable judge output (conductor.py truncates at 4000 chars; ask fewer questions)"
+                    std.json.Value.Null
+                } }
+            if failure == "" && !answer.is_object() { failure = "judge output is not a JSON object" }
+        }
+    } catch {
+        std.sys.IoError { kind:.TimedOut,.. } => {
+            let exe=std.sys.which("python3",.BinaryOnly) ?? "python3"
+            let names:Vec<str> = [repr(exe)]
+            for word in invocation { names.push(repr(word)) }
+            let limit=if pass_timeout { floating(.Some(timeout*3.0+10.0)) } else { "40" }
+            failure="judge call failed: Command '[${std.text.join(names,", ")}]' timed out after $limit seconds"
+        },
+        std.sys.IoError { kind:.Denied,.. } => failure = "judge call failed: [Errno 13] Permission denied: 'python3'",
+        std.sys.IoError { .. } => failure = "judge call failed: [Errno 2] No such file or directory: 'python3'"
+    }
+    let wall = std.text.fmt_f64_fixed_ties_even((std.time.wall_ns()-start).to_f64()/1e9,2)
+    let elapsed = floating(parsed(wall).as_f64())
+    let fields: Vec<str> = ["schema_version","1","ts",q(local_stamp(start)),"profile",optional_arg(c,"--profile"),
+        "item",optional_arg(c,"--item"),"purpose",optional_arg(c,"--purpose"),"questions",qlog]
+    let confidence = std.json.Value.Null
+    if failure != "" {
+        for item in ["answers","null","confidence","null","latency_s",elapsed.clone(),"tokens","null","error",q(failure)] { fields.push(item.clone()) }
+    } else {
+        let answers = val(answer,"answers")
+        let usage = val(answer,"usage")
+        let values = Vec.new<str>()
+        for k in keys(answers) {
+            let row = val(answers,k)
+            if row.get_view("confidence").is_some() { values.push(k.clone()); values.push(val(row,"confidence").encode()) }
+        }
+        confidence = parsed(object(values))
+        let tokens = object(["input",val(usage,"input_tokens").encode(),"output",val(usage,"output_tokens").encode()])
+        elapsed = default_value(answer,"_latency_s",elapsed)
+        for item in ["answers",answers.encode(),"confidence",confidence.encode(),"latency_s",elapsed.clone(),"tokens",tokens] { fields.push(item.clone()) }
+    }
+    let log = setting("JEV_LOG","${home_dir()}/.conductor/judge.log")
+    try { append_text(log,json_line(parsed(object(fields))))? }
+    catch { std.sys.IoError { .. } => return Reply { code:1,err:"jev-ask: cannot append $log\n" } }
+    let failure_note=try { jev_span(c,answer,confidence,elapsed,failure != "")?; "" }
+    catch {
+        Problem { message } => message,
+        std.sys.IoError { .. } => "<urlopen error [Errno 61] Connection refused>",
+        std.os.Errno { .. } => "jev span skipped: OSError"
+    }
+    if failure_note!="" && !logged { logged=true; let _=log_drop(failure_note) }
+    if failure != "" { return Reply { code:1,err:"jev-ask: $failure\n" } }
+    Reply { code:0,out:"${pretty(answer.encode(),2)}\n" }
+}

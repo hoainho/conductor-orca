@@ -1,0 +1,187 @@
+namespace conductor
+
+struct GitReply { ok: bool, body: str }
+fn query(wt: str, args: Vec<str>) -> GitReply needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    if wt != "" { std.sys.in_dir(mut cmd,wt) }
+    for a in args { std.sys.arg(mut cmd,a) }
+    try {
+        let r = std.sys.run_bytes(cmd,std.u64.MAX)?
+        GitReply { ok: r.status == std.sys.Exit.Code(0), body: std.text.from_utf8_lossy(r.stdout).trim() }
+    } catch { std.sys.IoError { .. } => GitReply { ok:false, body:"" } }
+}
+fn emails(p: std.json.Value) -> Vec<str> needs { std.sys.Process } {
+    let out = Vec.new<str>()
+    for email in strings(val(p,"git_emails")) {
+        if email == "global" {
+            let g = query("",["config","--global","user.email"])
+            if g.ok && g.body != "" { out.push(std.text.lower(g.body)) }
+        } else { out.push(std.text.lower(email)) }
+    }
+    out
+}
+fn ssh(url: str) -> str {
+    let bounds: Vec<u64> = [0,0]
+    if host(codes(url),mut bounds) != 1 { return "" }
+    let s = ""
+    let i = 0u64
+    for c in url.chars() {
+        if i >= bounds[1] { break }
+        if i >= bounds[0] { std.text.push_char(mut s,c) }
+        i += 1
+    }
+    s
+}
+fn owns(p: std.json.Value, url: str) -> bool {
+    for prefix in strings(val(p,"remote_prefixes")) { if url.starts_with(prefix) { return true } }
+    let hostname = ssh(url)
+    hostname != "" && strings(val(p,"ssh_aliases")).contains(hostname)
+}
+fn owner(profiles: std.json.Value, me: str, token: str, remote: bool) -> str needs { std.sys.Process } {
+    for k in keys(profiles) {
+        if k == me { continue }
+        let p = val(profiles,k)
+        if remote { if owns(p,token) { return k.clone() } }
+        else if emails(p).contains(std.text.lower(token)) { return k.clone() }
+    }
+    ""
+}
+fn nullable(s: str) -> str { if s == "" { "null" } else { q(s) } }
+fn violation(check: str, value: str, reason: str, other: str) -> str {
+    object(["check",q(check),"value",nullable(value),"reason",q(reason),"owner",nullable(other)])
+}
+struct Remote { name: str, url: str }
+fn remotes(wt: str) -> Vec<Remote> needs { std.sys.Process } fails { Problem } {
+    let names = query(wt,["remote"])
+    if !names.ok { fail Problem { message:"not a git worktree: $wt" } }
+    let out = Vec.new<Remote>()
+    for name in std.text.split_whitespace(names.body) {
+        let seen = Set.new<str>()
+        for push in [false,true] {
+            let args: Vec<str> = ["remote","get-url","--all"]
+            if push { args.push("--push") }
+            args.push(name.clone())
+            for line in query(wt,args).body.split("\n") {
+                if line != "" && seen.insert(line.clone()) { out.push(Remote { name:name.clone(),url:line.clone() }) }
+            }
+        }
+    }
+    out
+}
+fn branch(wt: str) -> str needs { std.sys.Process } fails { Problem } {
+    let head = query(wt,["symbolic-ref","--quiet","refs/remotes/origin/HEAD"])
+    let options = Vec.new<str>()
+    if head.ok && head.body != "" { options.push(head.body.clone()) }
+    for tail in ["remotes/origin/main","remotes/origin/master","heads/main","heads/master"] { options.push("refs/$tail") }
+    for name in options {
+        if query(wt,["rev-parse","--verify","--quiet",name.clone()]).ok { return name.clone() }
+    }
+    fail Problem { message:"cannot determine default branch (no origin/HEAD, main or master)" }
+}
+fn authors(wt: str, push: bool, input: str, mut lines: Vec<str>) -> str needs { std.sys.Process } fails { Problem } {
+    let base = "pushed commits"
+    let batches = Vec.new<Vec<str>>()
+    if push {
+        let zero = "0000000000000000000000000000000000000000"
+        for line in input.split("\n") {
+            let parts = std.text.split_whitespace(line)
+            if parts.len() < 4 || parts[1] == zero { continue }
+            let args: Vec<str> = ["log","--format=%H %ae"]
+            if parts[3] == zero { args.push(parts[1].clone()); args.push("--not"); args.push("--remotes") }
+            else { args.push("${parts[3]}..${parts[1]}") }
+            batches.push(args)
+        }
+    } else {
+        base = branch(wt)?
+        let sha = query(wt,["merge-base","HEAD",base.clone()])
+        if !sha.ok || sha.body == "" { fail Problem { message: "no merge-base between HEAD and $base" } }
+        batches.push(["log","--format=%H %ae","${sha.body}..HEAD"])
+    }
+    for args in batches {
+        for line in query(wt,args).body.split("\n") { if line.trim() != "" { lines.push(line.clone()) } }
+    }
+    base
+}
+fn identity(c: Cli, input: str) -> Reply needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem } {
+    let path = setting("ALIASES_JSON","${default_policy()}/aliases.json")
+    let data = try { read_json(path)? }
+               catch { Problem { message } => fail Problem { message:"cannot read aliases.json ($path): $message" } }
+    let ps = val(data,"profiles")
+    if !ps.is_object() { fail Problem { message:"aliases.json has no 'profiles' object" } }
+    let me = c.pos[0].clone()
+    if ps.get_view(me).is_none() { fail Problem { message:"unknown profile ${repr(me)} (known: ${std.text.join(keys(ps),", ")})" } }
+    let wt = absolute(c.pos[1])
+    if !kind_of(wt,.Dir) || !query(wt,["rev-parse","--git-dir"]).ok { fail Problem { message:"not a git worktree: $wt" } }
+    let p = val(ps,me)
+    let push = c.opts.contains("--pre-push")
+    let bad = Vec.new<str>()
+    let checks = "{}"
+    if val(p,"git_emails").is_null() || val(p,"ssh_aliases").is_null() || val(p,"remote_prefixes").is_null() {
+        let status = val(p,"status")
+        let state = if status.is_str() { text(status) } else { py(status) }
+        bad.push(violation("profile",me,"profile $me has no identity configured (status $state); every alias is refused",""))
+    } else {
+        let allowed = emails(p)
+        let urls = remotes(wt)?
+        if push && c.pos.len() >= 4 { urls.push(Remote { name: c.pos[2].clone(), url:c.pos[3].clone() }) }
+        for item in urls {
+            let url = item.url.clone()
+            if owns(p,url) { continue }
+            let other = owner(ps,me,url,true)
+            let alias = ssh(url)
+            let reason = if other != "" { "remote ${item.name} belongs to profile $other, not $me" }
+                else if strings(val(data,"unassigned_ssh_aliases")).contains(alias) { "ssh alias $alias is unassigned (owned by no profile); not allowed for $me" }
+                else { "remote ${item.name} is not under any remote_prefixes or ssh_aliases of $me" }
+            bad.push(violation("remote",url,reason,other))
+        }
+        let rc = object(["ok",std.json.encode(bad.is_empty()),"count","${urls.len()}"])
+        let conf = query(wt,["config","user.email"])
+        let email = if conf.ok { conf.body.clone() } else { "" }
+        let ok = email != "" && allowed.contains(std.text.lower(email))
+        if email == "" { bad.push(violation("author_email","","no effective user.email is configured","")) }
+        else if !ok {
+            let other = owner(ps,me,email,false)
+            let reason = if other != "" { "email belongs to profile $other, not $me" } else { "email is not one of $me's git_emails" }
+            bad.push(violation("author_email",email,reason,other))
+        }
+        let ac = object(["ok",std.json.encode(ok),"value",nullable(email)])
+        let lines = Vec.new<str>()
+        let base = authors(wt,push,input,mut lines)?
+        let seen = Set.new<str>()
+        for line in lines {
+            let parts = std.text.splitn(line," ",2)
+            if parts.len() != 2 { fail Problem { message: "invalid commit author" } }
+            let em = parts[1].clone()
+            if allowed.contains(std.text.lower(em)) || !seen.insert(std.text.lower(em)) { continue }
+            let other = owner(ps,me,em,false)
+            let sha = piece(parts[0],0,9)
+            let reason = if other != "" { "commit $sha authored with an email of profile $other, not $me" }
+                         else { "commit $sha authored with $em, not one of $me's git_emails" }
+            bad.push(violation("commit_author",em,reason,other))
+        }
+        let cc = object(["ok",std.json.encode(seen.is_empty()),"commits","${lines.len()}","base",q(base)])
+        checks = object(["remotes",rc,"author_email",ac,"commit_authors",cc])
+    }
+    let verdict = if bad.is_empty() { "pass" } else { "refused" }
+    let raw = object(["profile",q(me),"worktree",q(wt),"pre_push",std.json.encode(push),"checks",checks,"verdict",q(verdict),"violations",array(bad)])
+    Reply { code: if bad.is_empty() { 0 } else { 2 }, out: "${pretty(raw,2)}\n" }
+}
+fn stdin_text() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let buf = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut buf)? > 0 {}
+    std.text.from_utf8_lossy(buf)
+}
+fn alias_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+    let c = parse_cli("alias-guard",args,["profile","worktree"],["--pre-push"],[],[])
+    if c.stop is .Some(r) { return r.clone() }
+    try {
+        let input = if c.opts.contains("--pre-push") && !std.sys.Stdio.is_tty(0) { stdin_text()? } else { "" }
+        identity(c,input)?
+    } catch {
+        Problem { message } => {
+            let raw = object(["verdict",q("config_error"),"error",q(message)])
+            Reply { code: 3, out: "${pretty(raw,2)}\n" }
+        },
+        std.sys.IoError { .. } => Reply { code: 3, err: "cannot read stdin\n" }
+    }
+}

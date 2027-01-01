@@ -1,0 +1,100 @@
+namespace conductor
+
+struct Storage { home:str, orca:str, env:Vec<str> }
+fn disk_local() -> Storage needs { std.sys.Fs,std.sys.Env } {
+    let env:Vec<str>=[]
+    for pair in std.sys.Env.vars() {
+        let (name,value)=pair
+        if !name.starts_with("ORCA_") && !name.starts_with("GIT_") { env.push("$name=$value") }
+    }
+    for value in ["GIT_ALLOW_PROTOCOL=none","GIT_TERMINAL_PROMPT=0","GIT_OPTIONAL_LOCKS=0","GIT_NO_LAZY_FETCH=1"] { env.push(value.clone()) }
+    Storage { home:install_real(home_dir()),orca:setting("ORCA",setting("ORCA_CLI_COMMAND","orca")),env }
+}
+fn disk_io(kind:std.sys.IoKind) -> str {
+    match kind { .NotFound=>"FileNotFoundError",.Denied | .NotPermitted=>"PermissionError",.NotDir=>"NotADirectoryError",.IsDir=>"IsADirectoryError",.TimedOut=>"TimeoutExpired",_=>"OSError" }
+}
+fn disk_run(s:Storage,path:str,args:Vec<str>,cwd:str,seconds:u64) -> str needs { std.sys.Process } fails { Problem } {
+    let cmd=std.sys.command(path)
+    cmd.cwd=if cwd=="" { s.home.clone() } else { cwd.clone() }
+    cmd.env=.Some(s.env.clone())
+    for arg in args { std.sys.arg(mut cmd,arg) }
+    std.sys.timeout(mut cmd,seconds*1000000000)
+    let parts=path.split("/")
+    let name=parts[parts.len()-1].clone()
+    let r=try { std.sys.run_bytes(cmd,std.u64.MAX)? } catch {
+        std.sys.IoError { kind,.. }=>fail Problem { message:"$name: ${disk_io(kind)}" }
+    }
+    if r.status!=std.sys.Exit.Code(0) {
+        let code=match r.status { .Code(n)=>"$n",.Signal(n)=>"-$n",_=>"None" }
+        fail Problem { message:"$name: exit $code" }
+    }
+    if path=="lsof" && r.stderr.len()!=0 { fail Problem { message:"lsof: diagnostic on stderr" } }
+    if r.truncated { fail Problem { message:"$name: truncated response" } }
+    try { std.text.from_utf8_slice(r.stdout)? } catch { std.Malformed { .. }=>fail Problem { message:"$name: invalid UTF-8" } }
+}
+fn disk_orca(s:Storage,group:str,verb:str,args:Vec<str>) -> std.json.Value needs { std.sys.Process } fails { Problem } {
+    let flags:Vec<str>=[group.clone(),verb.clone()]
+    if group=="bot" && verb=="item" { flags.push(if args[0]=="--bot" { "list" } else { "show" }) }
+    flags.push("--environment")
+    flags.push("local")
+    for arg in args { flags.push(arg.clone()) }
+    flags.push("--json")
+    let raw=disk_run(s,s.orca,flags,"",if verb=="rm" { 300u64 } else if group=="bot" { 10u64 } else if verb=="worker-list" { 15u64 } else { 60u64 })?
+    let reply=try { parse_json(raw)? } catch { Problem { .. }=>fail Problem { message:"Orca $group $verb: invalid JSON" } }
+    let result=val(reply,"result")
+    if val(reply,"ok")!=std.json.Value.Bool(true) || !result.is_object() { fail Problem { message:"Orca $group $verb: no confirmed result" } }
+    result
+}
+fn disk_git(s:Storage,path:str,args:Vec<str>) -> str needs { std.sys.Process } fails { Problem } {
+    let flags:Vec<str>=["-c","core.fsmonitor=false"]
+    for arg in args { flags.push(arg.clone()) }
+    disk_run(s,"git",flags,path,60)?
+}
+fn decode_units(data:[u16]) -> str fails { Problem } {
+    let result=""
+    let high=0u32
+    for code in data {
+        let n=code.to_u32()
+        if high!=0 {
+            if n<56320 || n>57343 { fail Problem { message:"invalid UTF-16" } }
+            n=65536+(high-55296)*1024+n-56320
+            high=0
+        } else if n>=55296 && n<56320 { high=n; continue }
+        else if n>=56320 && n<=57343 { fail Problem { message:"invalid UTF-16" } }
+        std.text.push_char(mut result,std.text.Char(n))
+    }
+    if high!=0 { fail Problem { message:"invalid UTF-16" } }
+    result
+}
+fn disk_key(path:str) -> str needs { Codec } fails { Problem } {
+    let units=Vec.new<u16>()
+    for ch in path.chars() {
+        let n:u32=ch
+        if n>=65536 { units.push((55296+(n-65536)/1024).to_u16());units.push((56320+(n-65536)%1024).to_u16()) }
+        else { units.push(n.to_u16()) }
+    }
+    let nfd=Vec.filled<u16>(units.len()*4+1,0)
+    let n=Codec.unicode(0,units,mut nfd)
+    if n<0 { fail Problem { message:"path normalization failed" } }
+    let folded=Vec.filled<u16>(n.to_u64()*3+1,0)
+    let m=Codec.unicode(1,nfd[..n.to_u64()],mut folded)
+    if m<0 { fail Problem { message:"path comparison failed" } }
+    decode_units(folded[..m.to_u64()])?
+}
+fn disk_match(pattern:str,raw:str) -> Vec<str> needs { Codec } fails { Problem } {
+    let h=Codec.compile(pattern)
+    if h==0 { fail Problem { message:"reference expression unavailable" } }
+    defer Codec.close_re(h)
+    let found=Vec.new<str>()
+    let pos=0u64
+    while pos<raw.len() {
+        let begin=0u64
+        let end=0u64
+        let code=Codec.search(h,raw,pos,mut begin,mut end)
+        if code== -1 { break }
+        if code<0 || end<=pos { fail Problem { message:"reference expression incomplete" } }
+        found.push(piece(raw,begin,end))
+        pos=end
+    }
+    found
+}

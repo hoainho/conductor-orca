@@ -1,0 +1,117 @@
+namespace conductor
+struct DiskReport { items:Vec<std.json.Value>=[],errors:Vec<str>=[],run:str="",halted:bool=false }
+struct DiskDecision { doc:std.json.Value,proof:CheckoutProof }
+fn disk_targets(root:str,inventory:Vec<TreeRow>) -> Vec<str> needs { std.sys.Fs } fails { Problem,std.sys.IoError } {
+    let repos=try { std.sys.Fs.list(root)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return [],_=>? }
+    let paths=Vec.new<str>()
+    for entry in inventory {
+        if entry.path.starts_with("$root/") && kind_of(entry.path,.Dir) { paths.push(entry.path.clone()) }
+    }
+    for repo in repos {
+        let parent="$root/${repo.name}"
+        if disk_resolve(parent,0)?!=parent || std.sys.Fs.lstat(parent)?.kind!=.Dir { continue }
+        for wt in std.sys.Fs.list(parent)? {
+            let path="$parent/${wt.name}"
+            if disk_resolve(path,0)?==path && std.sys.Fs.lstat(path)?.kind==.Dir { paths.push(path) }
+        }
+    }
+    unique_sorted(paths)
+}
+fn disk_list(mut fields:Vec<str>,name:str,sources:Vec<str>) {
+    if sources.is_empty() { return }
+    let small=Vec.new<str>()
+    for i in 0..std.num.min<u64>(3,sources.len()) { small.push(sources[i].clone()) }
+    add_pair(mut fields,name,std.json.encode(small))
+    add_pair(mut fields,"${name}_count","${sources.len()}")
+}
+fn disk_classify(s:Storage,path:str,rows:Vec<TreeRow>,refs:Protections,cutoff:i64,base:std.json.Value) -> DiskDecision needs { Codec,std.sys.Fs,std.sys.Process } fails { Problem } {
+    let count=0u64
+    let row=std.json.Value.Null
+    for entry in rows { if entry.path==path { count+=1;row=entry.raw.clone() } }
+    if count!=1 { row=std.json.Value.Null }
+    let fields:Vec<str>=["bot",val(row,"bot").encode(),"worktree_id",val(row,"worktreeId").encode()]
+    let root="${s.home}/orca/workspaces/"
+    if !path.starts_with(root) { fail Problem { message:"workspace root mismatch" } }
+    let (direct,pending)=disk_refs(refs,path,after(path,root.len()))?
+    disk_list(mut fields,"unresolved_by",pending)
+    let category="protected"
+    let why="referenced"
+    let proof=CheckoutProof { category:"" }
+    if !direct.is_empty() { disk_list(mut fields,"protected_by",direct) }
+    else if !pending.is_empty() { why="unresolved-reference" }
+    else {
+        let (kind,reason)=disk_reason(row,rows,path,cutoff,!refs.errors.is_empty())
+        category=kind.clone();why=reason.clone()
+        if category=="" {
+            try {
+                proof=disk_git_state(s,path,row)?
+                category=proof.category.clone()
+                why=if proof.identity!="" { "eligible" } else { category.clone() }
+            } catch {
+                Problem { message }=>{ category="real-changes";why="git-or-path-unverified: $message" },
+                std.sys.IoError { kind,path }=>{ category="real-changes";why="git-or-path-unverified: ${run_io_message(kind,path)}" }
+            }
+        }
+    }
+    add_pair(mut fields,"class",q(category))
+    add_pair(mut fields,"reason",q(why))
+    DiskDecision { doc:parsed(update_json(base,fields)),proof }
+}
+fn disk_recheck(s:Storage,path:str,first:DiskDecision,cutoff:i64,mut report:DiskReport,mut row:std.json.Value) needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env } fails { Problem,std.sys.IoError } {
+    let latest=disk_inventory(s)?
+    let refs=protection_sources(s,latest)?
+    for e in refs.errors { if !report.errors.contains(e) { report.errors.push(e.clone()) } }
+    for e in refs.unresolved {
+        if !report.errors.contains(e) { report.errors.push(e.clone()) }
+        report.halted=true
+    }
+    let decision=disk_classify(s,path,latest,refs,cutoff,row)?
+    if decision.proof.identity=="" { row=decision.doc.clone();return }
+    if report.halted { set_field(mut row,"reason",q("apply-halted"));return }
+    let proof=first.proof.clone()
+    if proof.identity=="" || proof.identity!=decision.proof.identity || proof.category!=decision.proof.category {
+        row=parsed(update_json(decision.doc,["reason",q("changed-since-inventory")]))
+        return
+    }
+    let args:Vec<str>=["--worktree","id:${field(row,"worktree_id")}"]
+    if proof.category=="tool-artifacts-only" { args.push("--force") }
+    let _=disk_orca(s,"worktree","rm",args)?
+    let exists=try { let _=std.sys.Fs.lstat(path)?;true } catch { std.sys.IoError { kind:.NotFound,.. }=>false,_=>? }
+    if exists { fail Problem { message:"Orca did not remove the checkout" } }
+    row=parsed(update_json(row,["removed","true","reason",q("removed")]))
+    let kept=disk_git(s,s.home,["--git-dir=${proof.common}","show-ref","--verify","--hash",proof.branch.clone()])?
+    if kept.trim()!=proof.sha { fail Problem { message:"local branch no longer points to the original commit" } }
+}
+fn disk_scan(s:Storage,apply:bool,mut report:DiskReport) needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    let root="${s.home}/orca/workspaces"
+    if disk_resolve(root,0)?!=root { fail Problem { message:"workspace root is a symlink" } }
+    let cutoff=std.time.wall_ns()/1000000-172800000
+    let rows=try { disk_inventory(s)? } catch { Problem { message }=>{ report.errors.push(message.clone());Vec.new<TreeRow>() } }
+    let refs=protection_sources(s,rows)?
+    for e in refs.errors { report.errors.push(e.clone()) }
+    for e in refs.unresolved { report.errors.push(e.clone());report.halted=true }
+    for path in disk_targets(root,rows)? {
+        let size="null"
+        let du:Option<str>=try disk_run(s,"du",["-skx",path.clone()],"",300)
+        if du is .Some(raw) {
+            let parts=disk_match("\\S+",raw)?
+            if !parts.is_empty() {
+                let n:Option<i64>=try std.num.parse_i64(parts[0])
+                if n is .Some(v) && v>=0 && v<=9000000000000000 { size="${v*1024}" }
+            }
+        }
+        let base=parsed(object(["path",q(path),"size_bytes",size,"removed","false"]))
+        let first=disk_classify(s,path,rows,refs,cutoff,base)?
+        let row=first.doc.clone()
+        if apply && first.proof.identity!="" {
+            if report.halted { set_field(mut row,"reason",q("apply-halted")) }
+            else {
+                try { disk_recheck(s,path,first,cutoff,mut report,mut row)? } catch {
+                    Problem { message }=>{ set_field(mut row,"reason",q("apply-unconfirmed"));report.errors.push("$path: $message");report.halted=true },
+                    std.sys.IoError { kind,path:target }=>{ set_field(mut row,"reason",q("apply-unconfirmed"));report.errors.push("$path: ${run_io_message(kind,target)}");report.halted=true }
+                }
+            }
+        }
+        report.items.push(row)
+    }
+}

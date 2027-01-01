@@ -1,0 +1,176 @@
+namespace conductor
+
+struct TreeRow { path:str,raw:std.json.Value }
+fn disk_inventory(s:Storage) -> Vec<TreeRow> needs { std.sys.Fs,std.sys.Process } fails { Problem } {
+    let result=disk_orca(s,"worktree","ps",["--limit","10000"])?
+    let rows=val(result,"worktrees")
+    let hosts=val(val(result,"hostScope"),"hostIds")
+    let why="Orca worktree inventory incomplete"
+    if !rows.is_array() || val(result,"truncated")!=std.json.Value.Bool(false) || val(result,"totalCount").as_i64()!=.Some(rows.len().to_i64()) ||
+        !hosts.is_array() || !strings(hosts).contains("local") { fail Problem { message:why.clone() } }
+    let inventory=Vec.new<TreeRow>()
+    for i in 0..rows.len() {
+        let row=elem(rows,i)
+        if !val(row,"hostId").is_str() { fail Problem { message:why.clone() } }
+        if field(row,"hostId")!="local" { continue }
+        let path=field(row,"path")
+        if !path.starts_with("/") { fail Problem { message:"Orca worktree path unverified" } }
+        inventory.push(TreeRow { path:disk_resolve(path,0)?,raw:row })
+    }
+    inventory
+}
+fn disk_automations(mut refs:Protections,s:Storage) needs { Codec,std.sys.Process,std.sys.Fs } fails { Problem } {
+    let result=disk_orca(s,"automations","list",[])?
+    let rows=val(result,"automations")
+    if !rows.is_array() || yes(val(result,"truncated")) { fail Problem { message:"incomplete automation inventory" } }
+    for i in 0..rows.len() {
+        let row=elem(rows,i)
+        if !val(row,"id").is_str() || !val(row,"prompt").is_str() { fail Problem { message:"automation prompt or identity unavailable" } }
+        disk_data(mut refs,s,row,"Orca automation ${field(row,"id")}")?
+    }
+    let items=val(result,"items")
+    if result.get_view("items").is_some() && (!items.is_array() || items.len()!=rows.len()) { fail Problem { message:"automation inventory and prompt list disagree" } }
+}
+fn disk_docker(mut refs:Protections,s:Storage) needs { Codec,std.sys.Process,std.sys.Fs,std.sys.Env } fails { Problem } {
+    let host=setting("DOCKER_HOST","")
+    let context=text(parse_json(disk_run(s,"docker",["context","inspect","--format","{{json .Endpoints.docker.Host}}"],"",60)?)?)
+    if !context.starts_with("unix://") || (host!="" && !host.starts_with("unix://")) { fail Problem { message:"Docker context is not a local Unix socket" } }
+    let ids=disk_match("\\S+",disk_run(s,"docker",["ps","-aq","--no-trunc"],"",60)?)?
+    if ids.is_empty() { return }
+    let args:Vec<str>=["inspect","--type","container","--format","{{json .Mounts}}"]
+    for id in ids {
+        if !matches("^[a-f0-9]{64}\\z",id) || args.contains(id) { fail Problem { message:"unexpected Docker container IDs" } }
+        args.push(id.clone())
+    }
+    let mounts=disk_run(s,"docker",args,"",60)?.trim().split("\n")
+    if mounts.len()!=ids.len() { fail Problem { message:"incomplete Docker mount inventory" } }
+    for i in 0..ids.len() {
+        let values=parse_json(mounts[i])?
+        if !values.is_array() { fail Problem { message:"invalid Docker mount list" } }
+        for j in 0..values.len() {
+            let mount=elem(values,j)
+            if !val(mount,"Source").is_str() { fail Problem { message:"invalid Docker mount source" } }
+            let path=field(mount,"Source")
+            if path=="" && field(mount,"Type")=="tmpfs" { continue }
+            for prefix in ["/host_mnt/","/run/desktop/mnt/host/"] {
+                if path.starts_with(prefix) { path=after(path,prefix.len()-1);break }
+            }
+            let _=disk_reference(mut refs,s,path,"Docker container ${piece(ids[i],0,12)} mount")?
+        }
+    }
+}
+fn disk_file(mut refs:Protections,s:Storage,path:str,structured:bool) needs { Codec,std.sys.Fs } fails { Problem,std.sys.IoError } {
+    let fd=std.sys.Fs.open(path,.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let raw=std.bytes.Bytes.new()
+    while raw.len()<4096 && std.sys.Fs.read_some(fd,mut raw)?>0 {}
+    let wide=raw.len()>=2 && ((raw.byte(0)==255 && raw.byte(1)==254) || (raw.byte(0)==254 && raw.byte(1)==255))
+    if !structured && !wide { for i in 0..std.num.min<u64>(4096,raw.len()) { if raw.byte(i)==0 { return } } }
+    while raw.len()<=8000000 && std.sys.Fs.read_some(fd,mut raw)?>0 {}
+    if raw.len()>8000000 { fail Problem { message:"reference file exceeds the scan limit" } }
+    let doc=""
+    if wide {
+        if raw.len()%2!=0 { fail Problem { message:"UnicodeDecodeError" } }
+        let units=Vec.new<u16>()
+        let i=2u64
+        while i<raw.len() {
+            let a=raw.byte(i).to_u16()
+            let b=raw.byte(i+1).to_u16()
+            units.push(if raw.byte(0)==255 { a+b*256 } else { b+a*256 })
+            i+=2
+        }
+        doc=decode_units(units)?
+    } else {
+        let offset=if raw.len()>=3 && raw.byte(0)==239 && raw.byte(1)==187 && raw.byte(2)==191 { 3u64 } else { 0u64 }
+        doc=try { std.text.from_utf8_slice(raw.view_of()[offset..raw.len()])? } catch { std.Malformed { .. }=>fail Problem { message:"UnicodeDecodeError" } }
+    }
+    if structured {
+        let value=try { parse_json(doc)? } catch { Problem { .. }=>fail Problem { message:"JSONDecodeError" } }
+        if !value.is_object() { fail Problem { message:"ValueError" } }
+        disk_data(mut refs,s,value,path)?
+    } else { disk_text(mut refs,s,doc,path)? }
+}
+fn disk_files(mut refs:Protections,s:Storage,path:str,mode:str) needs { Codec,std.sys.Fs } fails { Problem,std.sys.IoError } {
+    if mode=="allow" {
+        let raw=try { std.sys.Fs.read_text(path)? } catch { std.Malformed { .. }=>fail Problem { message:"UnicodeDecodeError" },_=>? }
+        for line in raw.split("\n") {
+            let entry=line.trim()
+            if entry!="" && !entry.starts_with("#") { let _=disk_reference(mut refs,s,entry,path)? }
+        }
+        return
+    }
+    let _=try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return,_=>? }
+    if !disk_reference(mut refs,s,path,path)? { return }
+    if mode=="json" || mode=="text" {
+        if !kind_of(path,.File) { fail Problem { message:"not a regular reference file" } }
+        disk_file(mut refs,s,path,mode=="json")?
+        return
+    }
+    let todo:Vec<str>=[path.clone()]
+    let seen=Map.new<str,bool>()
+    let n=0u64
+    while n<todo.len() {
+        let entry=todo[n].clone()
+        n+=1
+        let info=std.sys.Fs.lstat(entry)?
+        if info.kind==.Symlink {
+            if !disk_reference(mut refs,s,entry,entry)? { continue }
+            info=try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(entry))? } catch { std.sys.IoError { kind:.NotFound,.. }=>continue,_=>? }
+        }
+        if info.kind==.Dir {
+            let key="${info.dev}:${info.inode}"
+            if seen.contains(key) { continue }
+            seen.insert(key,true)
+            let entries=std.sys.Fs.list_lossless(entry)?
+            if !entries.invalid.is_empty() { fail Problem { message:"undecodable inventory name" } }
+            for child in entries.entries { if child.name!=".git" { todo.push("$entry/${child.name}") } }
+        } else if info.kind==.File {
+            if mode!="policy" || entry.ends_with(".md") || after(entry,path.len()).split("/").contains("profiles") { disk_file(mut refs,s,entry,false)? }
+        } else { fail Problem { message:"not a regular reference file: $entry" } }
+    }
+}
+fn disk_scan_source(mut refs:Protections,s:Storage,label:str,mode:str) needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env } {
+    try {
+        if mode=="docker" { disk_docker(mut refs,s)? }
+        else if mode=="orca" { disk_automations(mut refs,s)? }
+        else { disk_files(mut refs,s,label,mode)? }
+    } catch {
+        Problem { message }=>{
+            let names:Vec<str>=["UnicodeDecodeError","ValueError","JSONDecodeError"]
+            let reason=if names.contains(message) { message.clone() } else { "Unverified: $message" }
+            refs.errors.push("$label: $reason")
+        },
+        std.sys.IoError { kind,.. }=>refs.errors.push("$label: ${disk_io(kind)}")
+    }
+}
+fn protection_sources(s:Storage,inventory:Vec<TreeRow>) -> Protections needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env } fails { Problem,std.sys.IoError } {
+    let refs=Protections {}
+    let root=toolkit()?
+    let home=s.home.clone()
+    let _=disk_reference(mut refs,s,"$root/conductor_orca/disk_gc_references.py","running disk-gc")?
+    let cwd=std.sys.Fs.resolve(".")?
+    if cwd.starts_with("$home/orca/workspaces/") || cwd=="$home/orca/workspaces" { let _=disk_reference(mut refs,s,cwd,"current directory")? }
+    disk_scan_source(mut refs,s,"$root/config/protected-worktrees.txt","allow")
+    disk_scan_source(mut refs,s,"$home/.conductor/protected-worktrees.txt","allow")
+    disk_scan_source(mut refs,s,"Orca automations","orca")
+    disk_scan_source(mut refs,s,"Docker mounts","docker")
+    disk_scan_source(mut refs,s,"$home/.claude/settings.json","json")
+    disk_scan_source(mut refs,s,"$home/.omp/agent/config.yml","text")
+    let bots="$home/.orca/bots"
+    let homes=Vec.new<str>()
+    for row in inventory { if yes(val(row.raw,"botHome")) { homes.push(row.path.clone()) } }
+    try {
+        let entries=std.sys.Fs.list_lossless(bots)?
+        if !entries.invalid.is_empty() { fail Problem { message:"undecodable inventory name" } }
+        for entry in entries.entries {
+            let path="$bots/${entry.name}"
+            if kind_of(path,.Dir) { homes.push(path) }
+        }
+    } catch { std.sys.IoError { kind }=>{ if kind!=.NotFound { refs.errors.push("$bots: ${disk_io(kind)}") } },_=>? }
+    for dir in unique_sorted(homes) {
+        disk_scan_source(mut refs,s,"$dir/policy","policy")
+        for name in ["profiles","ops","skills"] { disk_scan_source(mut refs,s,"$dir/$name","tree") }
+    }
+    refs.unresolved=unique_sorted(refs.unresolved)
+    refs
+}

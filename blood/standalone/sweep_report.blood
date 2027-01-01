@@ -1,0 +1,154 @@
+namespace conductor
+
+fn sweep_bytes(dir:std.os.DirFd,recurse:bool,mut seen:Vec<str>) -> i64 needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let n=0i64
+    for name in sweep_names(dir)? {
+        let stat=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+        let kind=std.sys.stat_mode(stat)&61440
+        if kind==16384 && recurse {
+            let sub=dir.open_dir_at_nofollow(name)?
+            defer std.os.DirFd.close_quiet(move sub)
+            n+=sweep_bytes(sub,true,mut seen)?
+        } else if kind==32768 && name.ends_with(".bundle") {
+            let id=sweep_inode(stat)
+            if !seen.contains(id) { seen.push(id);n+=std.sys.stat_blocks(stat)*512 }
+        }
+    }
+    n
+}
+fn sweep_bundle_bytes(state:str) -> i64 needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let dir=std.os.DirFd.open_dir_nofollow(state)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let seen=Vec.new<str>()
+    let n=0i64
+    for folder in ["bundles","claude-dispatch"] {
+        if !sweep_present(dir,folder)? || sweep_kind(dir,folder)?!=16384 { continue }
+        let root=dir.open_dir_at_nofollow(folder)?
+        defer std.os.DirFd.close_quiet(move root)
+        if folder=="bundles" { n+=sweep_bytes(root,true,mut seen)?;continue }
+        for name in sweep_names(root)? {
+            if sweep_kind(root,name)?!=16384 { continue }
+            let sub=root.open_dir_at_nofollow(name)?
+            defer std.os.DirFd.close_quiet(move sub)
+            n+=sweep_bytes(sub,false,mut seen)?
+        }
+    }
+    n
+}
+fn sweep_free(state:str) -> u64 needs { Codec,std.os.Libc,std.sys.Fs } fails { std.os.Errno } {
+    let path=if kind_of(state,.Dir) { state.clone() } else { parent_dir(state) }
+    let dir=std.os.DirFd.open_dir_nofollow(path)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let count=0u64
+    let size=0u64
+    let code=Codec.space(dir.raw_fd(),mut count,mut size)
+    if code!=0 { fail std.os.Errno { code } }
+    count*size
+}
+fn sweep_total(mut counter:std.json.Value,name:str,amount:i64) {
+    let sum=(val(counter,name).as_i64() ?? 0)+amount
+    set_field(mut counter,name,"$sum")
+}
+fn sweep_report(mut r:SweepReport) -> std.json.Value needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Clock } {
+    let saved=try { sweep_bundle_bytes(r.state)? } catch {
+        std.os.Errno { code }=>{ if code!=std.os.ENOENT { r.errors.push("bundle sizes: ${disk_errno(code,r.state)}") };0i64 },
+        Problem { message }=>{ r.errors.push("bundle sizes: $message");0i64 }
+    }
+    let free=try { sweep_free(r.state)? } catch { std.os.Errno { code }=>{ r.errors.push("free space: ${disk_errno(code,r.state)}");0u64 } }
+    let total=0i64
+    let budget=saved
+    let removed=0i64
+    let unknown=0i64
+    let deleted=parsed("{}")
+    let kept=parsed("{}")
+    let entries=Vec.new<str>()
+    let deletions=Vec.new<str>()
+    let review=Vec.new<str>()
+    let staged=Vec.new<str>()
+    for row in r.leftovers { staged.push(row.encode()) }
+    for entry in r.entries {
+        let row=entry.clone()
+        let size=val(row,"allocated_bytes").as_i64() ?? 0
+        let company=field(row,"company")
+        let reasons=strings(val(row,"reasons"))
+        let kind=field(row,"kind")
+        total+=size
+        if company!="playpark" && company!="smartosc" && !intersects(reasons,["report-only-company","keep-list"]) { budget+=size }
+        if company=="unknown" { unknown+=size }
+        if kind!="" && reasons.is_empty() && (!r.apply || yes(val(row,"removed"))) {
+            sweep_total(mut deleted,kind,size)
+            deletions.push(row.encode())
+            if yes(val(row,"removed")) { removed+=size }
+        } else {
+            let reason=if !reasons.is_empty() { reasons[0].clone() } else if kind!="" { "apply-not-run" } else { "no-removal-source" }
+            set_field(mut row,"reason",q(reason))
+            sweep_total(mut kept,reason,size)
+            if (company=="personal" || company=="pixelforge") && num(val(row,"age_days"))>=7.0 && size>=20971520 &&
+                !intersects(reasons,["report-only-company","keep-list","worker-active-or-unverified"]) { review.push(row.encode()) }
+        }
+        entries.push(row.encode())
+    }
+    let summary=object(["allocated_bytes","$total","bundle_bytes","$saved","budget_bytes","$budget","removed_bytes","$removed",
+        "unknown_bytes","$unknown","would_delete_by_kind",deleted.encode(),"kept_by_reason",kept.encode()])
+    let old=val(r.previous,"budget")
+    let over=budget>64424509440
+    let under=free<64424509440
+    let changed=over!=yes(val(old,"outside_keep_over")) || under!=yes(val(old,"free_under"))
+    let budget_data=object(["outside_keep_over",std.json.encode(over),"free_under",std.json.encode(under),"changed",std.json.encode(changed)])
+    let elapsed=(std.sys.Clock.now()-r.start).to_f64()/1e9
+    let stamp=std.time.format_rfc3339(std.time.Timestamp { ns:r.now })
+    let padded=if stamp.len()>20 { "${piece(stamp,0,stamp.len()-1)}000000" } else { "${piece(stamp,0,19)}.000000" }
+    let fields:Vec<str>=["mode",q("sweep"),"apply",std.json.encode(r.apply),"metadata_only",std.json.encode(r.metadata),
+        "approved_ref",r.approved_ref.clone(),"deferred_units","${r.deferred}","generated_at",q("${piece(padded,0,26)}+00:00"),
+        "units",q("allocated bytes; APFS may reclaim less"),"entries",array(entries),"errors",std.json.encode(r.errors),
+        "apply_refused",std.json.encode(r.refused),"deletions",array(deletions),"owner_review",array(review),"stage_leftovers",array(staged),
+        "durable_unavailable",std.json.encode(r.unavailable)]
+    if r.kept { add_pair(mut fields,"keep_paths",std.json.encode(r.keep.paths));add_pair(mut fields,"keep_items",std.json.encode(r.keep.items)) }
+    parsed(update_json(parsed(object(fields)),["summary",summary,"free_bytes","$free","budget",budget_data,"elapsed_seconds",std.text.fmt_f64_fixed_ties_even(elapsed,3)]))
+}
+fn sweep_atomic(destination:str,data:std.json.Value) needs { std.os.Libc,std.sys.Random } fails { Problem,std.os.Errno } {
+    let dir=sweep_parent(destination)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let name=".storage-report-${std.Uuid.v4()?.text()}"
+    let fd=dir.open_at_bytes(name,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL|std.os.o_nofollow(),384)?
+    try {
+        let code=try { std.os.write_all(fd,"${ascii_wire(data.encode())}\n")?;std.os.sync(fd)?;0i32 } catch { std.os.Errno { code }=>code }
+        std.os.close(move fd)?
+        if code!=0 { fail std.os.Errno { code } }
+        dir.rename_at_bytes(name,dir,sweep_leaf(destination))?
+        dir.sync()?
+    } catch { std.os.Errno { code }=>{ let _=try dir.unlink_at(name,0);fail std.os.Errno { code } } }
+}
+fn sweep_output(r:SweepReport,doc:std.json.Value) -> Reply {
+    let summary=val(doc,"summary")
+    let output=""
+    for name in ["would_delete_by_kind","kept_by_reason"] {
+        let values=val(summary,name)
+        let parts=Vec.new<str>()
+        let ordered=Vec.new<str>()
+        for key in keys(values) {
+            let next=Vec.new<str>()
+            let inserted=false
+            for other in ordered {
+                if !inserted && num(val(values,key))>num(val(values,other)) { next.push(key.clone());inserted=true }
+                next.push(other.clone())
+            }
+            if !inserted { next.push(key.clone()) }
+            ordered=next
+        }
+        for key in ordered { parts.push("$key=${std.text.fmt_f64_fixed_ties_even(num(val(values,key))/1073741824.0,3)} GiB") }
+        output.push("$name: ${std.text.join(parts,", ")}\n")
+    }
+    let deleted=val(doc,"deletions")
+    for key in ["modified_files","untracked_files"] {
+        let total=0i64
+        for i in 0..deleted.len() { total+=val(elem(deleted,i),key).as_i64() ?? 0 }
+        output.push("git_$key=$total${if key=="modified_files" { " " } else { "\n" }}")
+    }
+    output.push("bundle_bytes=${literal(val(summary,"bundle_bytes"))} deferred_units=${r.deferred}\n")
+    if !r.leftovers.is_empty() { output.push("stage_leftovers=${r.leftovers.len()}\n") }
+    output.push("APFS: cấp phát, không phải chỗ thu hồi; ${std.text.fmt_f64_fixed_ties_even(num(val(doc,"elapsed_seconds")),2)}s; ${r.destination}\n")
+    let budget=val(doc,"budget")
+    if yes(val(budget,"changed")) && (yes(val(budget,"outside_keep_over")) || yes(val(budget,"free_under"))) { output.push("Cảnh báo: ngân sách lưu trữ vừa đổi.\n") }
+    Reply { code:if !r.errors.is_empty() || r.apply && (!r.leftovers.is_empty() || !r.refused.is_empty()) { 1u8 } else { 0u8 },out:output }
+}

@@ -1,0 +1,288 @@
+namespace conductor
+
+fn canonical_json(v: std.json.Value) -> str {
+    let pairs = Vec.new<str>()
+    if v.is_array() {
+        for i in 0..v.len() { pairs.push(canonical_json(elem(v,i))) }
+        return array(pairs)
+    }
+    if v.is_object() {
+        let list = keys(v)
+        list.sort()
+        for key in list { pairs.push(key.clone()); pairs.push(canonical_json(val(v,key))) }
+        return object(pairs)
+    }
+    v.encode()
+}
+fn provenance(v: std.json.Value) -> std.json.Value needs { std.sys.Fs, std.sys.Env, std.sys.Process, Codec } fails { Problem } {
+    let dir = policy_dir()
+    let raw = read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?
+    let cfg = try { yaml_parse(raw)? } catch {
+        Problem { message } if message=="string index out of range"=>fail Problem { message },
+        Problem { message } if message=="excessive YAML nesting or aliases"=>fail Problem { message:"maximum recursion depth exceeded" },
+        Problem { .. }=>fail Problem { message:"invalid OMP YAML config" }
+    }
+    let cmd = std.sys.command("git")
+    let args: Vec<str> = ["-C",dir.clone(),"rev-parse","HEAD"]
+    for a in args { std.sys.arg(mut cmd,a) }
+    let env = Vec.new<str>()
+    for pair in std.sys.Env.vars() {
+        let (k,value) = pair
+        if k != "GIT_ALLOW_PROTOCOL" { env.push("$k=$value") }
+    }
+    env.push("GIT_ALLOW_PROTOCOL=none")
+    cmd.env = .Some(env)
+    let git = try { std.sys.run_bytes(cmd,std.u64.MAX)? }
+        catch { std.sys.IoError { .. } => fail Problem { message:"[Errno 2] No such file or directory: 'git'" } }
+    let sha = std.text.from_utf8_lossy(git.stdout).trim()
+    if git.status != std.sys.Exit.Code(0) || !matches("^[0-9a-fA-F]{40,64}$$",sha) {
+        fail Problem { message:"cannot resolve policy git commit: ${diagnostic_text(git.stderr,git.stdout)}" }
+    }
+    let book = try { read("$dir/playbook.md")? }
+               catch { Problem { message } => fail Problem { message:"cannot read policy playbook: $message" } }
+    let first = book.split("\n")[0].trim()
+    let a = 0u64
+    let b = 0u64
+    let h = Codec.compile("(?i)(?<=\\()v[0-9]+(?=[,)])")
+    defer Codec.close_re(h)
+    if Codec.search(h,first,0,mut a,mut b) < 0 { fail Problem { message:"playbook heading has no version: ${repr(first)}" } }
+    let roles = val(cfg,"modelRoles")
+    if !roles.is_object() { fail Problem { message:"omp config has no modelRoles object" } }
+    let digest = std.enc.hex_32(std.crypto.sha256(canonical_json(roles)))
+    parsed(update_json(v,["policy_commit",q(sha),"playbook_version",q(piece(first,a,b)),"model_roles_hash",q(digest)]))
+}
+fn marker(v: std.json.Value) -> str { field(v,"dispatch_event") }
+fn event_kind(v: std.json.Value) -> str {
+    if v.get_view("event_type").is_none() { return "run" }
+    field(v,"event_type")
+}
+fn opening(v: std.json.Value) -> bool { marker(v) == "dispatch" || marker(v) == "handoff" }
+fn outcomes() -> Vec<str> { ["accepted","send_back","failed","abandoned"] }
+fn terminal_dispatch() -> Vec<str> { ["completed","failed","circuit_broken","cancelled"] }
+fn final_result(v: std.json.Value) -> bool {
+    outcomes().contains(field(v,"outcome")) && !opening(v) && field(v,"run_status") != "quota" &&
+        !(v.get_view("harness").is_some() && v.get_view("exit").is_some() && event_kind(v) == "run")
+}
+fn valid_ledger_row(v: std.json.Value) -> bool needs { Codec } {
+    if !v.is_object() { return false }
+    let result = marker(v) == "result"
+    if val(v,"dispatch").is_null() { return !opening(v) && !result }
+    if field(v,"dispatch") == "" || !val(v,"company").is_str() { return false }
+    if opening(v) || result || final_result(v) {
+        if !date_ok(field(v,"ts")) || field(v,"company") == "" { return false }
+    }
+    if opening(v) {
+        let item = val(v,"item")
+        if v.get_view("item").is_none() || (!item.is_null() && !item.is_str() && type_name(item) != "int") || field(v,"role").trim() == "" { return false }
+        for k in ["worktree_path","lineage","quota_task","task","retry_of","model_launched"] {
+            if !val(v,k).is_null() && !val(v,k).is_str() { return false }
+        }
+    }
+    if result {
+        let states: Vec<str> = ["succeeded","failed","aborted","unknown"]
+        if event_kind(v) != "verdict" || !final_result(v) || !states.contains(field(v,"run_status")) ||
+            !terminal_dispatch().contains(field(v,"dispatch_status")) || v.get_view("completed_at").is_none() { return false }
+        for k in ["completed_at","dispatched_at"] {
+            if !val(v,k).is_null() && !date_ok(field(v,k)) { return false }
+        }
+    }
+    true
+}
+struct History { current:std.json.Value = .Null, launch:std.json.Value = .Null, line:u64 = 0, duplicate:bool = false, skipped:u64 = 0 }
+fn scan_ledger(raw: [u8], v: std.json.Value, audit: bool) -> History needs { Codec } {
+    let history = History {}
+    let at = 0u64
+    let number = 0u64
+    let run = field(v,"run_id")
+    while at < raw.len() {
+        number += 1
+        let end = at
+        while end < raw.len() && raw[end] != 10 { end += 1 }
+        let row = try { parsed(std.text.from_utf8_slice(raw[at..end])?) } catch { std.Malformed { .. } => std.json.Value.Null }
+        at = end+1
+        if audit && !valid_ledger_row(row) { history.skipped += 1; continue }
+        if !row.is_object() { continue }
+        if run != "" && field(row,"run_id") == run && event_kind(row) == event_kind(v) {
+            history.duplicate = true
+            if marker(v) != "result" { break }
+        }
+        if field(row,"company") == field(v,"company") && field(row,"dispatch") == field(v,"dispatch") {
+            if opening(row) { history.launch = row.clone() }
+            else if final_result(row) && valid_ledger_row(row) { history.current = row.clone(); history.line = number }
+        }
+    }
+    history
+}
+fn same_result(h: History, v: std.json.Value) -> bool fails { Problem } {
+    let replacement = val(v,"replaces_line")
+    if h.current.is_null() {
+        if !replacement.is_null() { fail Problem { message:"no final outcome to replace for this dispatch" } }
+        return false
+    }
+    let n = h.line
+    let same = val(h.current,"result_evidence") == val(v,"result_evidence")
+    if replacement.is_null() {
+        if same && field(h.current,"outcome") == field(v,"outcome") { return true }
+        fail Problem { message:"dispatch already has a final outcome at line $n; use --replace $n with new evidence" }
+    }
+    if (replacement.as_u64() ?? 0) != n { fail Problem { message:"current final outcome is at line $n, not line ${replacement.encode()}; ledger unchanged" } }
+    if same { fail Problem { message:"replacing a final outcome requires new evidence" } }
+    false
+}
+fn append_line(path: str, v: std.json.Value) -> std.json.Value needs { std.sys.Fs, Codec } fails { std.sys.IoError, Problem } {
+    std.sys.Fs.make_dir_all(parent_dir(absolute(path)))?
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(path),.ReadWriteCreate,438)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Exclusive)?
+    let buffer = std.bytes.Bytes.new()
+    while std.sys.Fs.read_some(fd,mut buffer)? != 0 {}
+    let run = field(v,"run_id")
+    if run != "" {
+        let h = scan_ledger(buffer,v,false)
+        if marker(v) == "result" && same_result(h,v)? { return h.current.clone() }
+        if h.duplicate { fail Problem { message:"duplicate, kept existing ${event_kind(v)} event for run $run" } }
+    }
+    let newline = if buffer.len() != 0 && buffer.byte(buffer.len()-1) != 10 { "\n" } else { "" }
+    std.sys.Fs.write_all(fd,"$newline${canonical_json(v)}\n")?
+    std.sys.Fs.sync(fd,.Stable)?
+    v.clone()
+}
+
+fn append_record(path: str, record: std.json.Value) -> std.json.Value needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem,std.sys.IoError } {
+    append_checked(path,record,true)?
+}
+fn append_checked(path: str, record: std.json.Value,require:bool) -> std.json.Value needs { Codec, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Problem,std.sys.IoError } {
+    let v = parsed(update_json(record,["schema_version",default_value(record,"schema_version","1")]))
+    let errors = validate(v,ledger_line_schema())
+    if marker(v) == "result" && (!valid_ledger_row(v) || field(v,"result_evidence") == "") {
+        errors.push("result requires a dispatch, terminal run status, final outcome, and evidence reference")
+    }
+    if !errors.is_empty() { fail Problem { message:"invalid ledger record: ${std.text.join(errors,"; ")}" } }
+    let stamped = try { provenance(v)? } catch {
+        Problem { message } => {
+            if require && v.get_view("harness").is_none() { fail Problem { message } }
+            let flags = strings(val(v,"flags"))
+            flags.push("provenance_unavailable")
+            parsed(update_json(v,["policy_commit","null","playbook_version","null","model_roles_hash","null","flags",std.json.encode(flags)]))
+        }
+    }
+    append_line(path,stamped)?
+}
+fn iso_time(raw: str) -> str needs { Codec } {
+    let s = raw.replace(" ","T")
+    if s.len() == 10 { s.push("T00:00:00") }
+    if matches("T[0-9:]+([.][0-9]+)?$$",s) { s.push("Z") }
+    try {
+        let t = std.time.parse_rfc3339(s)?
+        let out = std.time.format_rfc3339(t)
+        if out.len() <= 20 { return q(out) }
+        let padded = "${piece(out,0,out.len()-1)}000000"
+        q("${piece(padded,0,26)}Z")
+    } catch { std.Malformed { .. } => "null" }
+}
+fn receipt(row: std.json.Value, mut data: Vec<str>, include_active:bool) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
+    let cmd = std.sys.command(setting("ORCA",setting("ORCA_CLI_COMMAND","orca")))
+    let id = field(row,"dispatch")
+    let args: Vec<str> = ["orchestration","worker-show","--environment","local","--dispatch",id.clone(),"--json","--full"]
+    for a in args { std.sys.arg(mut cmd,a) }
+    std.sys.timeout(mut cmd,3000000000)
+    let result = try { std.sys.run_bytes(cmd,std.u64.MAX)? } catch { std.sys.IoError { .. } => return false }
+    if result.status != std.sys.Exit.Code(0) { return false }
+    let response = parsed(std.text.from_utf8_lossy(result.stdout))
+    let details = val(response,"result")
+    let dispatch = val(details,"dispatch")
+    let task = field(row,"task")
+    if !yes(val(response,"ok")) || field(dispatch,"id") != id || (task != "" && field(dispatch,"taskId") != task) { return false }
+    let status = field(dispatch,"status")
+    if !terminal_dispatch().contains(status) {
+        let active:Vec<str>=["created","pending","dispatched","ready","starting","running"]
+        if !include_active || !active.contains(status) { return false }
+        data.push("run_status")
+        data.push(q("in_progress"))
+        data.push("dispatched_at")
+        data.push(iso_time(field(dispatch,"dispatchedAt")))
+        return true
+    }
+    let worker = field(val(details,"worker"),"state")
+    let run = if status == "cancelled" || worker == "stopped" || worker == "abandoned" { "aborted" }
+        else if status == "failed" || status == "circuit_broken" || worker == "failed" { "failed" }
+        else if worker == "succeeded" { "succeeded" } else { "unknown" }
+    data.push("run_status")
+    data.push(q(run))
+    data.push("dispatch_status")
+    data.push(q(status))
+    data.push("completed_at")
+    data.push(iso_time(field(dispatch,"completedAt")))
+    data.push("dispatched_at")
+    data.push(iso_time(field(dispatch,"dispatchedAt")))
+    true
+}
+fn terminal(row: std.json.Value, mut data: Vec<str>) -> bool needs { Codec, std.sys.Env, std.sys.Process } {
+    receipt(row,mut data,false)
+}
+fn result_record(path: str, c: Cli, mut warning: str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Random,std.sys.Clock } fails { Problem,std.sys.IoError } {
+    let evidence = opt(c,"--evidence")
+    if !matches("^(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}\\z",evidence) {
+        fail Problem { message:"expected a review:, test:, or owner: evidence reference without free text" }
+    }
+    let pairs: Vec<str> = ["outcome",q(opt(c,"--outcome")),"result_evidence",q(evidence)]
+    if c.opts.contains("--replace") {
+        let n = val(parsed(object(["n",opt(c,"--replace")])),"n").as_u64() ?? 0
+        if n == 0 { fail Problem { message:"--replace must name a positive ledger line number" } }
+        pairs.push("replaces_line")
+        pairs.push("$n")
+    }
+    let key = parsed(object(["company",q(opt(c,"--profile")),"dispatch",q(opt(c,"--dispatch"))]))
+    let history = scan_ledger(std.sys.Fs.read(path)?,key,true)
+    if history.skipped > 0 { warning.push("ledger: warning: skipped ${history.skipped} malformed or incomplete ledger rows\n") }
+    if history.launch.is_null() { fail Problem { message:"no gate launch for this profile and dispatch" } }
+    if same_result(history,parsed(object(pairs)))? { return history.current.clone() }
+    let facts = Vec.new<str>()
+    if !terminal(history.launch,mut facts) { fail Problem { message:"Orca did not confirm this dispatch has ended" } }
+    for k in ["company","item","dispatch","task","bot","lineage","role","model_requested","model_launched","model_actual","provider","attempt"] {
+        if history.launch.get_view(k).is_some() { pairs.push(k.clone()); pairs.push(val(history.launch,k).encode()) }
+    }
+    let t = std.time.format_rfc3339(std.time.Timestamp { ns:std.time.wall_ns() })
+    let when = if t.len() > 20 { "${piece(t,0,t.len()-1)}000000" } else { "${piece(t,0,19)}.000000" }
+    for item in ["event_type",q("verdict"),"dispatch_event",q("result"),"ts",q("${piece(when,0,26)}+00:00")] { pairs.push(item.clone()) }
+    for item in facts { pairs.push(item.clone()) }
+    let id = try { std.Uuid.v4()?.text() } catch { std.os.Errno { .. } => fail Problem { message:"cannot create run ID" } }
+    pairs.push("run_id")
+    pairs.push(q(id))
+    append_record(path,parsed(object(pairs)))?
+}
+fn ledger_cli(args: Vec<str>) -> Reply needs { Codec,std.sys.Stdio,std.sys.Env,std.sys.Fs,std.sys.Process,std.sys.Random,std.sys.Clock } {
+    let recording = args.len() > 0 && args[0] == "result"
+    let name = if recording { "ledger-append result" } else { "ledger-append" }
+    let c = if recording {
+        let rest = Vec.new<str>()
+        for i in 1..args.len() { rest.push(args[i].clone()) }
+        parse_cli(name,rest,[],[],["--profile","--dispatch","--outcome","--evidence","--replace"],["--profile","--dispatch","--outcome","--evidence"])
+    } else { parse_cli(name,args,["record"],[],[],[]) }
+    if c.stop is .Some(r) { return r.clone() }
+    if recording {
+        let usage = manual(name).split("\n\n")[0].clone()
+        if !outcomes().contains(opt(c,"--outcome")) {
+            return diagnostic(name,usage,"argument --outcome: invalid choice: ${repr(opt(c,"--outcome"))} (choose from 'accepted', 'send_back', 'failed', 'abandoned')")
+        }
+        if c.opts.contains("--replace") && !matches("^[+-]?[0-9]+$$",opt(c,"--replace")) {
+            return diagnostic(name,usage,"argument --replace: invalid int value: ${repr(opt(c,"--replace"))}")
+        }
+    }
+    let path = setting("ORCA_LEDGER","${home_dir()}/.conductor/orca-ledger.jsonl")
+    let warning = ""
+    try {
+        let printed = if recording { result_record(path,c,mut warning)? }
+            else {
+                let value = if c.pos[0] == "-" { parse_json(stdin_text()?)? } else { read_json(c.pos[0])? }
+                append_record(path,value)?
+            }
+        Reply { code:0, out:json_text(printed.encode()), err:warning }
+    } catch {
+        Problem { message } => Reply { code:2,err:"${warning}ledger-append: $message\n" },
+        std.sys.IoError { kind, .. } => {
+            let why = if kind == .NotFound { "[Errno 2] No such file or directory" } else { "[Errno 13] Permission denied" }
+            Reply { code:2,err:"${warning}ledger-append: $why: ${repr(path)}\n" }
+        }
+    }
+}

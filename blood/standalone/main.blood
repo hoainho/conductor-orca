@@ -1,0 +1,61 @@
+namespace conductor
+pub fn main() {
+    provide { std.sys.Host, std.os.Libc, Codec } {
+        let args = std.os.args()
+        let name = Vec.filled<u8>(256,0)
+        let n = Codec.program(mut name)
+        let program = std.text.from_utf8_lossy(name[..n])
+        let result = if program == "launch" { installed(args) } else { execute(program,args) }
+        let status = try {
+            if result.out != "" { std.sys.Stdio.write_out(result.out)? }
+            if result.err != "" { std.sys.Stdio.write_err_bytes(result.err)? }
+            result.code
+        } catch { std.sys.IoError { .. } => 1u8 }
+        std.os.exit(status)
+    }
+}
+
+fn execute(program:str,args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Random,std.sys.Net,std.os.Libc,std.sys.Stdio } {
+    match program {
+        "conductor-memory" => {
+            if args.len()==2 && args[0]=="serve-embeddings" {
+                try { provider_serve(args[1])?;return Reply { code:0 } }
+                catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. }=>return Reply { code:3,err:"Cannot start offline Apple model on this loopback port.\n" } }
+            }
+            if args.len()==2 && args[0]=="refresh" {
+                for i in 0..24 {
+                    if i>0 { std.sys.Clock.sleep(std.time.Duration { ns:std.num.min<i64>(i.to_i64(),6)*500000000 }) }
+                    try { return Reply { code:0,out:index_refresh(args[1])? } } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>continue }
+                }
+                return Reply { code:3,err:"Index refresh pending. Check conductor-install plan --status.\n" }
+            }
+            memory_cli(args)
+        },
+        "dispatch" => dispatch_cli(args),
+        "conductor-guard" => guard_cli(args),
+        "report-check" => report(args),
+        "policy-check" => policy_cli(args),
+        "ledger-span" => span_cli(args),
+        "jev-ask" => judge_cli(args),
+        "reserve-override" => override_cli(args),
+        "ledger-append" => ledger_cli(args),
+        "observer-scan" => scan_cli(args),
+        "context-pack" => pack_cli(args),
+        "session-report" => session_cli(args),
+        "observer-check" => coverage_cli(args),
+        "install-claude-hooks" => claude_hooks_cli(args),
+        "report-glue" => glue_cli(args),
+        "model-route" => route_cli(args),
+        "observer-run" => observer_run_cli(args),
+        "conductor-install" => install_cli(args),
+        "quota-gate" => gate_cli(args),
+        "route-decision" => decision_cli(args),
+        "disk-gc" => disk_cli(args),
+        "pick" => pick_cli(args),
+        "quota-alert" => alert_cli(args),
+        "install-pre-push" => hook_cli(args),
+        "alias-guard" => alias_cli(args),
+        "new-profile" => profile_cli(args),
+        _ => Reply { code: 64, err: "unknown command $program\n" }
+    }
+}

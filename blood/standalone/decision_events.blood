@@ -1,0 +1,123 @@
+namespace conductor
+
+struct DecisionError { message:str }
+struct DecisionScope { message:str }
+struct EventClaim { item:i64,event:str,label:str }
+struct DecisionAudit { unreadable_tags:bool,latest:std.json.Value,flags:Vec<str>,tags:Vec<str>,escalated:bool }
+fn decision_audit(root:str,task:std.json.Value,profile:str,item:i64) -> DecisionAudit needs { std.sys.Fs } fails { std.sys.IoError,DecisionError,Problem } {
+    let h=audit_routes("$root/route-decisions.jsonl",route_task(task),parsed(q(profile)),parsed("$item"))?
+    let row=h.latest.clone()
+    if row.is_null() { fail DecisionError { message:"no recorded escalation or Jev route for this task, profile and item" } }
+    let count=repair_count(task)?
+    if field(task,"role")=="implement" && count<h.observed { fail DecisionError { message:"route decision cannot bypass send_backs_decreased" } }
+    if count>0 && count<=3 && route_lineage(task)?=="" { fail DecisionError { message:"route decision cannot bypass repair_round_requires_stable_lineage" } }
+    if row.get_view("escalation_reasons").is_none() { fail Problem { message:"'escalation_reasons'" } }
+    let reasons=strings(val(row,"escalation_reasons"))
+    if !val(row,"escalation_reasons").is_array() || val(row,"escalation_reasons").len()!=reasons.len() { fail Problem { message:"invalid escalation reasons" } }
+    let refused=strings(val(row,"refusal_reasons"))
+    for why in ["cross_family_impossible","jev_not_authorized_by_policy","jev_unavailable","invalid_jev_response","invalid_choice"] {
+        if reasons.contains(why) { refused.push(why.clone()) }
+    }
+    if route_truth(val(task,"budget_exceeded")) { refused.push("budget_exceeded") }
+    if !refused.is_empty() { fail DecisionError { message:"route decision cannot bypass ${std.text.join(unique_sorted(refused),", ")}" } }
+    let waiver=reasons.contains("waive_review") && !strings(val(task,"tags")).contains("waive_review") &&
+        !intersects(reasons,["prod","new_permission","high_risk"])
+    let escalated=if row.get_view("escalate_to").is_some() { route_truth(val(row,"escalate_to")) } else { route_truth(val(row,"escalate_to_nho")) }
+    DecisionAudit { unreadable_tags:h.unreadable_tags,latest:row,flags:union_keys(h.flags,h.all_flags),tags:h.tags.clone(),escalated:escalated && !waiver }
+}
+fn active_profile(name:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs } fails { DecisionScope } {
+    if !matches("^[a-z0-9][a-z0-9_-]*\\z",name) { fail DecisionScope { message:"invalid profile name" } }
+    let p=try { read_json("${policy_dir()}/profiles/$name.json")? }
+        catch { Problem { .. }=>fail DecisionScope { message:"cannot read profile $name" } }
+    if field(p,"status")!="active" || field(p,"company")!=name {
+        fail DecisionScope { message:"profile $name is not active or has the wrong company" }
+    }
+    p
+}
+fn decision_profile(name:str,repo:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs } fails { DecisionScope } {
+    let p=active_profile(name)?
+    let repos=val(p,"repos")
+    for i in 0..repos.len() { if field(elem(repos,i),"orca_repo")==repo { return p } }
+    fail DecisionScope { message:"repo $repo is not in profile $name" }
+}
+fn reserved_event(profile:std.json.Value,item:i64,event:str,owner:bool) fails { DecisionError } {
+    for name in ["standing_run_approval","standing_repair_approval","delegated_approval"] {
+        if !owner && name=="delegated_approval" { continue }
+        let rule=val(profile,name)
+        if (val(rule,"item").as_i64() ?? 0)==item && field(rule,"event")==event {
+            fail DecisionError { message:"this owner event is the profile's $name; a receipt needs its own comment" }
+        }
+    }
+}
+fn decision_call(argv:Vec<str>,error:str) -> std.json.Value needs { std.sys.Process,std.sys.Env } fails { DecisionError } {
+    let command=std.sys.command(setting("ORCA",setting("ORCA_CLI_COMMAND","orca")))
+    for arg in argv { std.sys.arg(mut command,arg) }
+    std.sys.timeout(mut command,15000000000)
+    let result=try { std.sys.run_bytes(command,std.u64.MAX)? } catch { std.sys.IoError { .. }=>fail DecisionError { message:error.clone() } }
+    if result.status!=std.sys.Exit.Code(0) { fail DecisionError { message:error.clone() } }
+    let data=parsed(std.text.from_utf8_lossy(result.stdout))
+    if data.get_view("ok").is_none() { fail DecisionError { message:error.clone() } }
+    data
+}
+fn decision_events(item:i64,find:str,strict:bool) -> Vec<std.json.Value> needs { std.sys.Process,std.sys.Env,Codec } fails { DecisionError } {
+    let error=if strict { "could not verify delegated approval with Orca: unclear event history or command failed" } else { "could not verify owner approval with Orca" }
+    let cursor=""
+    let seen=Vec.new<str>()
+    let rows=Vec.new<std.json.Value>()
+    let last:i64= -1
+    let timestamp:i64=0
+    loop {
+        let args:Vec<str>=["bot","item","show","$item","--environment","local"]
+        if cursor!="" { args.push("--after");args.push(cursor.clone()) }
+        args.push("--json")
+        let reply=decision_call(args,error)?
+        let page=val(reply,"result")
+        let cardinal=val(val(page,"item"),"number")
+        if yes(val(reply,"ok")) && cardinal.is_null() { fail DecisionError { message:error.clone() } }
+        if !yes(val(reply,"ok")) || num(cardinal)!=item.to_f64() { fail DecisionError { message:"Orca did not confirm the item for owner approval" } }
+        let events=val(page,"events")
+        let next=val(page,"nextCursor")
+        if strict && (type_name(cardinal)!="int" || !events.is_array() || (cursor!="" && events.len()==0) ||
+            (!next.is_null() && (events.len()==0 || next!=val(elem(events,events.len()-1),"id")))) {
+            fail DecisionError { message:"unclear Orca item event page" }
+        }
+        if !events.is_array() { fail DecisionError { message:error.clone() } }
+        for i in 0..events.len() {
+            let event=elem(events,i)
+            let id=field(event,"id")
+            if event.get_view("id").is_none() { fail DecisionError { message:error.clone() } }
+            if strict {
+                let number=if matches("^e[0-9]+\\z",id) { try { std.num.parse_i64(after(id,1))? } catch { std.Malformed { .. } | std.Overflow { .. }=> -1i64 } } else { -1i64 }
+                let at=val(event,"at").as_i64() ?? 0
+                if number<=last || at<=0 || at<timestamp || field(event,"kind")=="" || field(val(event,"actor"),"kind")=="" ||
+                    (field(event,"kind")=="commented" && !val(event,"data").is_object()) {
+                    fail DecisionError { message:"unclear Orca item event" }
+                }
+                last=number;timestamp=at
+            }
+            if !strict && id==find { return [event] }
+            if strict { rows.push(event) }
+        }
+        if events.len()==0 || !route_truth(next) { break }
+        cursor=field(elem(events,events.len()-1),"id")
+        if seen.contains(cursor) || cursor=="" {
+            if strict { fail DecisionError { message:"unclear Orca item event cursor" } }
+            break
+        }
+        seen.push(cursor.clone())
+    }
+    rows
+}
+fn decision_owner(item:i64,event:str) -> std.json.Value needs { Codec,std.sys.Process,std.sys.Env } fails { DecisionError } {
+    let rows=decision_events(item,event,false)?
+    for row in rows {
+        let actor=val(row,"actor")
+        let owner=field(actor,"kind")=="owner"
+        if actor.get_view("kind").is_none() || (owner && row.get_view("kind").is_none()) ||
+            (owner && field(row,"kind")=="commented" && val(row,"data").get_view("text").is_none()) {
+            fail DecisionError { message:"could not verify owner approval with Orca" }
+        }
+        if owner && field(row,"kind")=="commented" && field(val(row,"data"),"text").trim()!="" { return row.clone() }
+    }
+    fail DecisionError { message:"owner event is missing or is not an owner comment on this item" }
+}

@@ -1,0 +1,141 @@
+namespace conductor
+
+fn levels() -> Vec<str> { ["available","configured","usable","proven"] }
+fn component(groups:Vec<Vec<Check>>) -> str {
+    let reached="absent"
+    let blocked=false
+    let rows=Vec.new<str>()
+    for i in 0..groups.len() {
+        let level=levels()[i].clone()
+        let counted=false
+        for r in groups[i] {
+            if !r.info { counted=true; blocked=blocked || r.ok!="true" }
+            let fields:Vec<str> = ["check",q(r.name),"ok",r.ok.clone(),"detail",q(r.detail),"info",std.json.encode(r.info)]
+            for entry in r.prov { fields.push(entry.clone()) }
+            fields.push("level");fields.push(q(level))
+            rows.push(object(fields))
+        }
+        if counted && !blocked { reached=level }
+    }
+    object(["level",q(reached),"checks",array(rows)])
+}
+fn info_check(r:Check) -> Check { let v=r.clone(); v.info=true; v }
+fn detect_policy(site:Installation,probe:bool,trusted:bool,profile:str) -> str needs { std.sys.Env,std.sys.Fs,std.sys.Process,Codec } {
+    let dir=field(site.inputs,"policy_dir")
+    let cfg=field(site.inputs,"omp_config")
+    let files=kind_of("$dir/providers.json",.File) && kind_of("$dir/aliases.json",.File)
+    let configured=Vec.new<Check>()
+    if files && kind_of(cfg,.File) {
+        try {
+            let patch=std.sys.EnvPatch.new().set("OMP_CONFIG",cfg)?
+            let result=provide { std.sys.Env.Overlay(move patch) } { check_policy(dir,true)? }
+            let errors=val(parsed(result.out),"errors")
+            let messages=Vec.new<str>()
+            for i in 0..std.num.min<u64>(3,errors.len()) { messages.push(field(elem(errors,i),"message")) }
+            configured.push(checked("policy-check",result.code==0,if messages.is_empty() { "pass" } else { std.text.join(messages,"; ") }))
+        } catch {
+            Problem { message }=>configured.push(checked("policy-check",false,message)),
+            std.Malformed { .. }=>configured.push(checked("policy-check",false,"invalid config path"))
+        }
+    }
+    let usable=Vec.new<Check>()
+    if probe && trusted {
+        let bin="${site.target}/.conductor-orca/bin"
+        let r=probe_tool("$bin/policy-check",["--json"],"",[])
+        usable.push(checked("installed-policy-check",r.code=="0","installed wrapper, exit ${r.code} on $dir"))
+        if profile!="" {
+            let a=probe_tool("$bin/alias-guard",[profile.clone(),site.target.clone()],"",[])
+            usable.push(checked("alias-guard",a.code=="0","exit ${a.code} for profile $profile"))
+        }
+    } else { usable.push(skipped("installed-policy-check",if probe { "skipped: install not trusted" } else { "skipped: needs --probe" })) }
+    component([[checked("files",files,dir)],configured,usable])
+}
+fn detect_routing(site:Installation,c:Cli,deps:Vec<Dep>,trusted:bool) -> str needs { std.sys.Process } {
+    let mode=dep_mode(deps,c.opts.contains("--trust-override"))
+    let checks=Vec.new<Check>()
+    for d in deps { checks.push(dep_check(d)) }
+    let note=if mode=="rehearsal" { "; rehearsal dependencies never reach usable. Use \x60verify --require-routing --rehearsal\x60 to rehearse" } else { "" }
+    checks.push(checked("routing:mode",mode!="rehearsal","mode=$mode$note"))
+    let profile=opt(c,"--profile")
+    let usable=if trusted && c.opts.contains("--probe") && profile!="" && checks_ok(checks) {
+        test_route("${site.target}/.conductor-orca/bin",profile)
+    } else { skipped("routing:installed-pick","skipped: needs --probe, a trusted install, --profile, all dependencies and a non-rehearsal mode") }
+    component([checks,[],[usable]])
+}
+fn cli_probe(d:Dep,trust:bool) -> Check needs { std.sys.Process } {
+    let r=if d.path=="" { ProbeResult { body:"${d.name} not on PATH" } } else { probe_tool(d.path,["--version"],"",[]) }
+    let ver=first_chars(r.body.trim(),80)
+    if d.name=="orca" && !trust && d.path!="" { ver.push(" [rehearsal binary: ${dep_check(d).detail}]") }
+    let out=checked("cli",r.code=="0",ver)
+    out.prov=dep_check(d).prov
+    out
+}
+struct DispatchProof { shown:bool=false,worker:std.json.Value=.Null,issues:Vec<str> = [] }
+fn dispatch_proof(binary:str,id:str,target:str) -> DispatchProof needs { std.sys.Process } {
+    let r=probe_tool(binary,["orchestration","worker-show","--dispatch",id.clone(),"--json","--full"],"",[])
+    let ds=if r.code=="0" { parsed(r.body) } else { std.json.Value.Null }
+    let worker=val(val(ds,"result"),"worker")
+    let issues=Vec.new<str>()
+    if !yes(val(ds,"ok")) || !worker.is_object() || worker.len()==0 { issues.push("worker-show returned no worker") }
+    let wt=field(worker,"worktreeId")
+    let i=locate(wt,"::")
+    if target=="" || i==wt.len() || after(wt,i+2)!=target { issues.push("dispatch belongs to a different worktree") }
+    if field(worker,"state")!="succeeded" { issues.push("dispatch state is ${py(val(worker,"state"))}, not succeeded") }
+    DispatchProof { shown:ds.is_object() && ds.len()>0,worker,issues }
+}
+fn detect_orca(site:Installation,c:Cli,d:Dep,mut proof:DispatchProof) -> str needs { std.sys.Process,std.sys.Env } {
+    let trust=dep_mode([d.clone()],c.opts.contains("--trust-override"))!="rehearsal"
+    let version=cli_probe(d,trust)
+    let inside=setting("ORCA_TERMINAL_HANDLE","")!="" || setting("ORCA_AGENT_SESSION_ID","")!=""
+    let info=info_check(checked("inside_orca_env",inside,if inside { "yes" } else { "no" }))
+    let cfg=Vec.new<Check>()
+    let usable=Vec.new<Check>()
+    let proven=Vec.new<Check>()
+    if c.opts.contains("--probe") && version.ok=="true" && trust {
+        let r=probe_tool(d.path,["status","--json"],"",[])
+        let v=parsed(r.body)
+        let reach=r.code=="0" && yes(val(v,"ok")) && yes(val(val(val(v,"result"),"runtime"),"reachable"))
+        cfg.push(checked("runtime_reachable",reach,"orca status"))
+        if reach && site.target!="" {
+            let wt=parsed(probe_tool(d.path,["worktree","current","--json"],site.target,[]).body)
+            let path=field(val(val(wt,"result"),"worktree"),"path")
+            let list=parsed(probe_tool(d.path,["orchestration","worker-list","--limit","1","--json"],"",[]).body)
+            let note=if path!="" { "a worktree" } else { "no worktree" }
+            usable.push(checked("worktree_registered",yes(val(wt,"ok")) && path==site.target,"orca worktree current returns this target ($note)"))
+            usable.push(checked("worker_api",yes(val(list,"ok")),"orchestration worker-list (read-only)"))
+        }
+        if reach {
+            let id=opt(c,"--dispatch")
+            if id=="" { proven.push(skipped("dispatch_bound_to_target","skipped: needs --dispatch")) }
+            else {
+                proof=dispatch_proof(d.path,id,site.target)
+                let note=if proof.issues.is_empty() { "bound to this worktree and succeeded" } else { std.text.join(proof.issues,"; ") }
+                proven.push(checked("dispatch_bound_to_target",proof.issues.is_empty(),"worker-show $id: $note"))
+            }
+        }
+    } else { cfg.push(skipped("runtime_reachable","skipped: needs --probe")) }
+    component([[version,info],cfg,usable,proven])
+}
+fn detect_omp(site:Installation,c:Cli,d:Dep,proof:DispatchProof,state:Integrity) -> str needs { Codec,std.sys.Fs,std.sys.Process } {
+    let trust=dep_mode([d.clone()],c.opts.contains("--trust-override"))!="rehearsal"
+    let version=cli_probe(d,trust)
+    let cfg=try { yaml_parse(read(field(site.inputs,"omp_config"))?)? } catch { Problem { .. }=>std.json.Value.Null }
+    let configured=val(cfg,"modelRoles").get_view("implement").is_some()
+    let note=if configured { "set" } else { "missing" }
+    let usable=Vec.new<Check>()
+    let check=c.opts.contains("--probe") && version.ok=="true"
+    if check && trust {
+        let r=probe_tool(d.path,["ttsr","list","--json"],if state.trusted { site.target.clone() } else { site.root.clone() },[])
+        usable.push(checked("ttsr_list",r.code=="0","omp loads its rule set"))
+        if state.trusted && yes(val(val(state.manifest,"options"),"with_omp_rules")) {
+            let (got,n)=count_rules(site,state.manifest,parsed(r.body),false)
+            usable.push(checked("project_rules",got==n && n>0,"$n installed rules discovered"))
+        }
+        if proof.shown {
+            let agent=val(val(val(proof.worker,"startOptions"),"launch"),"effective")
+            let message="Orca records effective.agent=${py(val(agent,"agent"))} for the bound dispatch; that does not show omp loaded the installed rules"
+            usable.push(info_check(if proof.issues.is_empty() { checked("dispatch_agent",field(agent,"agent")=="omp",message) } else { skipped("dispatch_agent",message) }))
+        }
+    } else { usable.push(skipped("ttsr_list",if check { "skipped: omp is a rehearsal binary" } else { "skipped: needs --probe" })) }
+    component([[version],[checked("modelRoles",configured,"implement role $note")],usable])
+}

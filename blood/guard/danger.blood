@@ -1,0 +1,121 @@
+namespace conductor
+fn guard_identity(what:str) -> str {
+    finding("identity_tamper","danger-guard","BLOCKED (identity_tamper): $what. Never run \x60git config --local user.*\x60, never override the author or committer with -c, --author or GIT_AUTHOR_*/GIT_COMMITTER_* and never change git config for the repo. Commit with the identity that is already configured.","")
+}
+fn hook_any(words:Vec<str>,names:Vec<str>) -> bool {
+    for w in words { if names.contains(w) { return true } }
+    false
+}
+fn guard_config_change(args:Vec<str>) -> str {
+    let flags=Vec.new<str>()
+    for arg in args { if arg.starts_with("-") { flags.push(arg.split("=")[0].clone()) } }
+    let pos=hook_pos(args,["--file","-f","--blob","--type","-t","--default"])
+    let read=hook_any(flags,["--get","--get-all","--get-regexp","--list","-l","--get-urlmatch","--show-origin","--show-scope","--name-only"])
+    let write=hook_any(flags,["--unset","--unset-all","--add","--replace-all","--rename-section","--remove-section","--edit","-e"])
+    if !write && (read || pos.len()<2) { return "" }
+    let key=if pos.is_empty() { "" } else { pos[0].lower() }
+    if key.starts_with("user.") || key.starts_with("author.") || key.starts_with("committer.") { return "changing git identity ($key) is forbidden; the commit author comes from the global git config" }
+    if key.starts_with("alias.") { return "defining git aliases ($key) could hide forbidden commands; run the real command instead" }
+    if hook_any(flags,["--local","--worktree","--file","-f"]) { return "git config --local/--worktree/--file writes are forbidden for workers" }
+    ""
+}
+fn guard_api(args:Vec<str>) -> bool needs { Codec } {
+    if args.len()>=2 && args[0]=="pr" && args[1]=="merge" { return true }
+    if args.is_empty() || args[0]!="api" { return false }
+    let method=""
+    let fields=false
+    let merge=false
+    for i in 1u64..args.len() {
+        let a=args[i].clone()
+        if (a=="-X" || a=="--method") && i+1<args.len() { method=args[i+1].lower() }
+        else if a.starts_with("--method=") { method=after(a,9).lower() }
+        else if hook_list(["-f","-F","--field","--raw-field","--input"]).contains(a) { fields=true }
+        if matches("/merge(?:\\?|$$)",a) { merge=true }
+    }
+    merge && (hook_list(["put","post","patch","delete"]).contains(method) || (method=="" && fields))
+}
+fn hook_opaque(cmd:str,path:str,args:Vec<str>) -> str needs { Codec } {
+    if path.contains("/") && !matches("^/(?:bin|usr/bin|usr/local/bin|opt/homebrew/bin|sbin|usr/sbin)/",path) { return "the executable $path" }
+    let positional=false
+    for arg in args { if !arg.starts_with("-") { positional=true } }
+    if matches(guard_opaque_interpreters(),cmd) && !args.is_empty() && !hook_any(args,["-c","-e","--eval","-E","-r","-p","--version","-V","-h","--help"]) {
+        for i in 0..args.len() {
+            if args[i]=="-m" && i+1<args.len() {
+                if hook_list(["unittest","pytest","pip","venv","py_compile","compileall","json","ensurepip"]).contains(args[i+1].split(".")[0]) { return "" }
+                break
+            }
+        }
+        if positional || args.contains("-") { return "a program run by $cmd" }
+        return ""
+    }
+    if guard_shells().contains(cmd) && !args.contains("-c") && positional { return "the script run by $cmd" }
+    if hook_list(["make","gmake","just","rake","ant","mvn","gradle"]).contains(cmd) { return "the build tool $cmd" }
+    if args.is_empty() { return "" }
+    let verb=args[0].clone()
+    if hook_list(["npm","yarn","pnpm","bun"]).contains(cmd) && hook_list(["run","run-script","exec","x","dlx","start"]).contains(verb) &&
+        !((verb=="run" || verb=="run-script") && args.len()>1 && args[1]=="test") { return "a package script run by $cmd" }
+    if hook_list(["npx","bunx","pnpx"]).contains(cmd) && !guard_runners().contains(sweep_leaf(verb)) &&
+        !hook_list(["tsc","eslint","prettier"]).contains(sweep_leaf(verb)) { return "the package binary run by $cmd" }
+    if hook_list(["go","cargo","dotnet"]).contains(cmd) && verb=="run" { return "the program run by $cmd run" }
+    ""
+}
+fn hook_commit(g:HookGit,mut texts:Vec<str>) needs { Codec,std.sys.Fs } {
+    let i=0u64
+    while i<g.args.len() {
+        let a=g.args[i].clone();i+=1
+        let v=""
+        if hook_list(["--message","--trailer","-F","--file"]).contains(a) || matches("^-[A-Za-z]*m\\z",a) {
+            if i>=g.args.len() { continue }
+            v=g.args[i].clone();i+=1
+            if v=="-" && (a=="-F" || a=="--file") { continue }
+        } else if a.starts_with("--message=") || a.starts_with("--trailer=") || a.starts_with("--file=") { v=after(a,locate(a,"=")+1) }
+        else if a.starts_with("-m") && a.len()>2 { v=after(a,2) }
+        else { continue }
+        if a=="-F" || a=="--file" || a.starts_with("--file=") {
+            let path=if v.starts_with("/") { v.clone() } else { "${g.dir}/$v" }
+            if guard_existing(path,2097152) is .Some(s) { texts.push(s.clone()) }
+        } else { texts.push(v) }
+    }
+}
+fn guard_snapshot_update(seg:HookSegment) -> bool {
+    let runner=guard_runners().contains(seg.cmd.lower())
+    let pkg=guard_pkg_runners().contains(seg.cmd.lower())
+    for i in 0..seg.words.len() {
+        let w=seg.words[i].lower()
+        if guard_snapshot_flags().contains(w.split("=")[0]) { return true }
+        if (i>0 && i<3 && guard_runners().contains(sweep_leaf(w))) || (pkg && w=="test") { runner=true }
+    }
+    seg.updates || (runner && hook_any(seg.words,["-u","--update","-U"]))
+}
+fn hook_script(mut out:Vec<str>,mut texts:Vec<str>,g:HookGit,here:Vec<str>) -> str needs { Codec,std.sys.Process,std.sys.Env,std.sys.Fs } fails { Problem } {
+    for cfg in g.configs {
+        let name=cfg.split("=")[0].clone()
+        if matches("(?i)^(user|author|committer)\\.",cfg) { out.push(guard_identity("git -c $name overrides the identity")) }
+        else if matches("(?i)^alias\\.",cfg) { out.push(guard_identity("git -c $name defines an alias on the fly")) }
+    }
+    if g.sub!="" && !guard_git_builtins().contains(g.sub) {
+        let alias=hook_query(g,["config","--get","alias.${g.sub}"],false)
+        if alias!="" {
+            let built=if alias.starts_with("!") { after(alias,1) } else { "git $alias" }
+            for a in g.args { built.push(" ${quoted(a)}") }
+            return built
+        }
+    }
+    if g.sub=="push" {
+        let why=guard_push(g)
+        if why!="" { out.push(finding("forbidden_git_push","danger-guard",notice_push().replace("%s",why),"")) }
+    } else if g.sub=="merge" && !hook_any(g.args,["--abort","--quit"]) { out.push(finding("forbidden_git_merge","danger-guard",notice_merge(),"")) }
+    else if g.sub=="config" {
+        let why=guard_config_change(g.args)
+        if why!="" { out.push(guard_identity(why)) }
+    } else if g.sub=="commit" {
+        for a in g.args { if a=="--author" || a.starts_with("--author=") { out.push(guard_identity("git commit --author overrides the identity"));break } }
+        hook_commit(g,mut texts)
+        let i=0u64
+        while i<here.len() {
+            if matches("\\bgit\\b[^\n]*\\bcommit\\b",here[i]) { texts.push(here[i+1].clone()) }
+            i+=2
+        }
+    }
+    ""
+}

@@ -1,0 +1,106 @@
+namespace conductor
+fn omp_query(program:str,cwd:str,env:Vec<str>,argv:Vec<str>,seconds:u64) -> std.json.Value needs { std.sys.Process } {
+    let cmd=std.sys.command(program)
+    cmd.cwd=cwd.clone()
+    cmd.env=.Some(env.clone())
+    cmd.args=argv.clone()
+    std.sys.timeout(mut cmd,seconds*1000000000)
+    let r=try { std.sys.run_bytes(cmd,16777216)? } catch { std.sys.IoError { .. }=>return .Null }
+    if r.status!=std.sys.Exit.Code(0) || r.truncated { return .Null }
+    try { parsed(std.text.from_utf8_slice(r.stdout)?) } catch { std.Malformed { .. }=>.Null }
+}
+fn omp_native_settings() -> std.json.Value {
+    parsed("{\"retry\":{\"modelFallback\":false,\"usageAwareFallback\":false,\"rateLimitWalksChain\":false},\"autoResume\":false,\"update\":{\"auto\":false}}")
+}
+fn omp_settings(omp:str,path:str,env:Vec<str>,overlay:str,exact:bool) needs { std.sys.Process } fails { DispatchError,DecisionError } {
+    let args:Vec<str>=["config","list","--json"]
+    if overlay!="" { args.push("--config");args.push(overlay.clone()) }
+    let v=omp_query(omp,path,env,args,15)
+    let blocked="exact override BLOCKED: cannot prove effective OMP overlay"
+    let no="fallback_unproven: OMP did not load the no-downgrade overlay"
+    if !v.is_object() {
+        if exact { fail DecisionError { message:blocked } }
+        fail DispatchError { message:no }
+    }
+    if overlay!="" {
+        let cfg=if exact { omp_exact_settings() } else { omp_native_settings() }
+        for name in keys(cfg) {
+            let group=val(cfg,name)
+            let fields=if group.is_object() { keys(group) } else { hook_list([""]) }
+            for part in fields {
+                let k=if part=="" { name } else { "$name.$part" }
+                if k=="retry.fallbackChains" { continue }
+                let expected=if part=="" { canonical_json(group) } else { canonical_json(val(group,part)) }
+                let value=val(val(v,k),"value")
+                if canonical_json(value)!=expected {
+                    if !exact { fail DispatchError { message:no } }
+                    if val(v,k).get_view("value").is_none() { fail DecisionError { message:blocked } }
+                    fail DecisionError { message:"exact override BLOCKED: effective OMP setting $k differs" }
+                }
+            }
+        }
+    }
+    if exact {
+        for k in ["auth.broker.url","extensions","enabledExtensions"] {
+            if route_truth(val(val(v,k),"value")) { fail DecisionError { message:"exact override BLOCKED: external OMP auth or extensions are unproven" } }
+        }
+    }
+}
+fn dispatch_omp(d:Dispatch,mut w:WorkerLaunch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let exact=d.exact!=""
+    let cwd=if d.dry && d.existing.is_null() { std.sys.Fs.resolve(".")? } else if exact { disk_resolve(w.path,0)? } else { w.path.clone() }
+    let program=d.exact.clone()
+    if exact { w.env=omp_exact_env() }
+    else {
+        program=std.sys.which(setting("OMP","omp"),.BinaryOnly) ?? ""
+        if program=="" { fail DispatchError { message:"catalog_unavailable: OMP executable not found" } }
+        for k in ["HOME","PATH","TERM","PI_CODING_AGENT_DIR","OMP_PROFILE","XDG_CONFIG_HOME","DO_NOT_TRACK","OTEL_SDK_DISABLED"] {
+            if std.sys.Env.var(k) is .Some(v) { w.env.push("$k=$v") }
+        }
+        let pool=provider(d.selected)
+        let model=model_part(d.selected)
+        let models=val(omp_query(program,cwd,w.env,["--offline","models",pool.clone(),"--no-extensions","--json"],15),"models")
+        if !models.is_array() { fail DispatchError { message:"catalog_unavailable: check the OMP profile and catalog" } }
+        let ok=false
+        for i in 0..models.len() {
+            let row=elem(models,i)
+            if field(row,"provider")==pool && field(row,"id")==model { ok=true }
+        }
+        if !ok { fail DispatchError { message:"model_missing: $pool/$model unavailable in the OMP profile" } }
+    }
+    let overlay="<run-private-directory>/omp-config.yml"
+    if !d.dry {
+        let id=field(d.row,"checkpoint_id")
+        let folder=if exact { "${d.root}/exact-dispatch/$id" } else if w.delegate { dispatch_scratch(d)? } else { "${d.root}/${w.lane}/$id-${run_uuid("",false).replace("-","")}" }
+        let parent=parent_dir(folder)
+        if !w.delegate { disk_mkdir(parent)? }
+        let dir=std.os.DirFd.open_dir_nofollow(parent)?
+        defer std.os.DirFd.close_quiet(move dir)
+        if !w.delegate { dir.mkdir_at_bytes(sweep_leaf(folder),448)? }
+        let target=std.os.DirFd.open_dir_nofollow(folder)?
+        defer std.os.DirFd.close_quiet(move target)
+        let name="omp-config.yml"
+        overlay="$folder/$name"
+        let fd=target.open_at_bytes(name,std.os.O_WRONLY|std.os.O_CREAT|std.os.O_EXCL,256)?
+        let body=if exact { "${canonical_json(omp_exact_settings())}\n" } else { ascii_state(omp_native_settings()) }
+        let why=try { std.os.write_all(fd,body)?;0i32 } catch { std.os.Errno { code }=>code }
+        std.os.close(move fd)?
+        let ok=false
+        defer {
+            if !ok {
+                let _=try target.unlink_at(name,0)
+                if !w.delegate { let _=try dir.unlink_at(sweep_leaf(folder),std.os.AT_REMOVEDIR) }
+            }
+        }
+        if why!=0 { fail std.os.Errno { code:why } }
+            if exact && !omp_contract(read(overlay)?) { fail DecisionError { message:"exact override BLOCKED: OMP overlay does not match canary" } }
+            omp_settings(program,cwd,w.env,overlay,exact)?
+        ok=true
+    }
+    w.argv=[std.sys.Fs.resolve(program)?,"--config",overlay,"--cwd",cwd]
+    if exact { for arg in omp_exact_flags() { w.argv.push(arg.clone()) } }
+    else {
+        let base=d.selected.split(":")[0].clone()
+        for arg in ["--model",base.clone(),"--thinking",dispatch_level(d.selected),"--models",base,"--no-prewalk","--no-extensions","--offline"] { w.argv.push(arg.clone()) }
+    }
+}

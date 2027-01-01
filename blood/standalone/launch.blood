@@ -1,0 +1,88 @@
+namespace conductor
+
+fn installed_tools() -> Vec<str> {
+    ["policy-check","pick","alias-guard","report-check","context-pack","jev-ask","ledger-append"]
+}
+fn valid_config(v:std.json.Value,path:str) fails { Problem } {
+    if !v.is_object() || num(val(v,"schema_version"))!=1.0 {
+        fail Problem { message:"$path is not a version 1 config" }
+    }
+    for key in ["policy_dir","omp_config"] {
+        let value=field(v,key)
+        if !value.starts_with("/") || value.contains("\x00") {
+            fail Problem { message:"$path: $key must be an absolute path" }
+        }
+    }
+}
+fn project_config(here:str) -> std.json.Value needs { std.sys.Fs } fails { Problem } {
+    let path="$here/config.json"
+    let v=try { read_json(path)? } catch {
+        Problem { message } => fail Problem { message:"cannot read $path: $message" }
+    }
+    valid_config(v,path)?
+    v
+}
+fn state_guard(path:str,dir:bool) needs { std.sys.Fs } fails { Problem } {
+    let st=try { std.sys.Fs.lstat(path)? } catch {
+        std.sys.IoError { kind:.NotFound,.. } => return,
+        std.sys.IoError { .. } => fail Problem { message:"[Errno 13] Permission denied: ${repr(path)}" }
+    }
+    if dir {
+        if st.kind!=.Dir { fail Problem { message:"$path is a symlink or not a directory; gate writes would leave the install" } }
+    } else {
+        if st.kind!=.File { fail Problem { message:"$path is a symlink or not a regular file; gate writes would leave the install" } }
+        if st.nlink!=1 { fail Problem { message:"$path has ${st.nlink} hard links; gate writes would also change the other name" } }
+    }
+}
+fn installed(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.sys.Random,std.sys.Net,std.os.Libc,std.sys.Stdio } {
+    if args.len()<2 || !installed_tools().contains(args[1]) {
+        return Reply { code:64,err:"usage: launch.py <install-dir> <${std.text.join(installed_tools(),"|")}> [args...]\n" }
+    }
+    let here=args[0].clone()
+    let tool=args[1].clone()
+    let cfg=try { project_config(here)? } catch {
+        Problem { message } => return Reply { code:3,err:"conductor-orca: $message\nconductor-orca: the install is incomplete; run conductor-install verify\n" }
+    }
+    let state="$here/state"
+    let dir=field(cfg,"policy_dir")
+    let policy=setting("POLICY_DIR",dir)
+    let defaults:Vec<str>=["POLICY_DIR",dir,"ALIASES_JSON","$policy/aliases.json","OMP_CONFIG",field(cfg,"omp_config"),
+        "PYTHONDONTWRITEBYTECODE","1","ORCA_LEDGER","$state/orca-ledger.jsonl","JEV_LOG","$state/judge.log","CONDUCTOR_OTEL_LOG","$state/otel.log"]
+    let writers:Vec<str>=match tool {
+        "ledger-append"=>["ORCA_LEDGER"],
+        "context-pack"|"jev-ask"=>["JEV_LOG","CONDUCTOR_OTEL_LOG"],
+        _=>[]
+    }
+    let overlay=std.sys.EnvPatch.new()
+    let private_state=false
+    try {
+        for i in 0..defaults.len()/2 {
+            let key=defaults[i*2].clone()
+            if setting(key,"")!="" { continue }
+            let value=defaults[i*2+1].clone()
+            if writers.contains(key) {
+                if !private_state { state_guard(state,true)? }
+                private_state=true
+                state_guard(value,false)?
+            }
+            overlay=overlay.set(key,value)?
+        }
+    } catch {
+        Problem { message } => return Reply { code:3,err:"conductor-orca: state directory refused: $message\n" },
+        std.Malformed { .. } => return Reply { code:3,err:"conductor-orca: invalid environment\n" }
+    }
+    if private_state { let _=Codec.mask(63) }
+    let rest=args.slice(2,args.len())
+    let project=try { parent_dir(std.sys.Fs.resolve(here)?) } catch { std.sys.IoError { .. }=>return Reply { code:3,err:"conductor-orca: cannot resolve installed project\n" } }
+    if tool=="context-pack" && project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) {
+        try { overlay=overlay.set("CONDUCTOR_INSTALLED_PROJECT",project)? }
+        catch { std.Malformed { .. }=>return Reply { code:3,err:"invalid installed project\n" } }
+    }
+    let result=provide { std.sys.Env.Overlay(move overlay) } {
+        execute(tool,rest)
+    }
+    if private_state && tool=="ledger-append" && result.code==0 && project!="" && kind_of("$project/.conductor-orca/.blood-index",.Dir) {
+        let _=index_kick(project)
+    }
+    result
+}

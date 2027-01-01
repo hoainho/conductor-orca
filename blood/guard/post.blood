@@ -1,0 +1,151 @@
+namespace conductor
+fn hook_take(values:Vec<str>,limit:u64) -> Vec<str> { values.slice(0,std.num.min<u64>(values.len(),limit)) }
+fn hook_unavailable(why:str) -> str {
+    update_json(parsed(finding("check_unavailable","post-check",notice_unavailable().replace("%s",why),"")),["keys",array([q("check_unavailable")])])
+}
+fn hook_post_flag(flag:str,rule:str,msg:str,first:str,paths:Vec<str>,tokens:Vec<str>) -> str {
+    let f=parsed(finding(flag,rule,msg,first))
+    if !paths.is_empty() { set_field(mut f,"paths",std.json.encode(paths)) }
+    update_json(f,["keys",std.json.encode(tokens)])
+}
+fn hook_post_scope(p:HookPaths,old:std.json.Value,current:std.json.Value,mine:Vec<str>,gone:Vec<str>,session:str,mut errors:str) -> str needs { std.sys.Fs,std.os.Libc,std.sys.Env,std.sys.Random } {
+    if p.error!="" { return hook_post_flag("file_out_of_scope","scope-guard","FLAGGED (file_out_of_scope): ${p.error}","",[],["scope_error"]) }
+    if p.patterns.is_empty() { return "" }
+    let rogue=Vec.new<str>()
+    let tokens=Vec.new<str>()
+    let scope=make_scope(p.patterns)
+    let warned=Vec.new<str>()
+    let loaded=false
+    for path in mine {
+        if covered(scope,path) { continue }
+        if gone.contains(path) {
+            if !loaded {
+                loaded=true
+                warned=try { strings(seen_action("scope",session,[])?) } catch {
+                    Problem { message }=>{ errors.push("conductor guard: could not read prior scope warnings ($message)\n");[] },
+                    std.os.Errno { code }=>{ errors.push("conductor guard: could not read prior scope warnings (${guard_os(code)})\n");[] }
+                }
+            }
+            if warned.contains(path) { continue }
+        }
+        rogue.push(path.clone())
+        tokens.push("file_out_of_scope|$path|${hook_scope_key(val(old,path),val(current,path))}")
+    }
+    if rogue.is_empty() { return "" }
+    let listed=std.text.join(hook_take(rogue,12),", ")
+    if rogue.len()>12 { listed.push(" ...") }
+    hook_post_flag("file_out_of_scope","scope-guard",notice_post_scope().replace("%s",listed),rogue[0],rogue,tokens)
+}
+fn hook_base_text(wt:str,base:str,path:str) -> std.json.Value needs { std.sys.Env,std.sys.Process } {
+    let raw=try { hook_git(wt,["show","$base:$path"])? } catch { Problem { .. }=>return .Null }
+    if raw.contains("\x00") { return .Null }
+    parsed(q(raw.replace("\r\n","\n").replace("\r","\n")))
+}
+fn hook_test_notes(wt:str,base:str,previous:std.json.Value,snap:std.json.Value,mine:Vec<str>,gone:Vec<str>,mut out:Vec<str>) needs { Codec,std.sys.Process,std.sys.Env,std.sys.Fs } fails { Problem } {
+    let old=hook_files(previous)
+    let current=hook_files(snap)
+    let deleted=Vec.new<str>()
+    let unknown=Vec.new<str>()
+    let names=Vec.new<str>()
+    let notes=Vec.new<str>()
+    for path in mine {
+        if gone.contains(path) || !hook_relevant(path) { continue }
+        let prior=val(old,path)
+        let was_deleted=text(hook_content(prior))=="D"
+        let before=if old.get_view(path).is_none() || was_deleted { hook_base_text(wt,base,path) } else { val(val(previous,"texts"),path) }
+        if old.get_view(path).is_some() && before.is_null() { unknown.push(path.clone());continue }
+        let digest=text(hook_content(val(current,path)))
+        let snapshot=matches(guard_snapshot_re(),path)
+        if digest=="D" || digest=="N" || digest=="?" {
+            if digest!="?" && !before.is_null() && guard_test(path) && !snapshot {
+                deleted.push(path.clone());deleted.push(text(before))
+            } else if digest!="D" { unknown.push(path.clone()) }
+            continue
+        }
+        let new=val(val(snap,"texts"),path)
+        if new.is_null() {
+            let real=disk_resolve("$wt/$path",0)?
+            if guard_existing(real,2097152) is .Some(s) { if !s.contains("\x00") { new=parsed(q(s)) } }
+        }
+        if new.is_null() { if was_deleted { unknown.push(path.clone()) };continue }
+        if snapshot {
+            if !before.is_null() && before!=new { names.push(path.clone());notes.push("an existing snapshot file was rewritten") }
+        } else {
+            for reason in guard_change(path,text(before),text(new))? { names.push(path.clone());notes.push(reason.clone()) }
+        }
+    }
+    let i=0u64
+    while i<deleted.len() {
+        let path=deleted[i].clone()
+        let digest=Codec.sha1_init()
+        if digest==0 { fail Problem { message:"snapshot hash failed" } }
+        let raw=Vec.filled<u8>(20,0)
+        Codec.sha1_feed(digest,deleted[i+1]);Codec.sha1_finish(digest,mut raw)
+        let wanted=std.enc.hex_str(raw)
+        let twin=""
+        let same=false
+        let dir="(^|/)(tests?|__tests__|specs?)/"
+        for other in mine {
+            if other==path || text(hook_content(val(current,other)))!=wanted { continue }
+            if twin=="" { twin=other.clone() }
+            if guard_test(other) && matches(dir,other)==matches(dir,path) { same=true }
+        }
+        if !same {
+            names.push(path.clone())
+            notes.push(if twin=="" { "the test file was deleted" } else { "the test file was moved out of the test tree to $twin" })
+        }
+        i+=2
+    }
+    if !names.is_empty() {
+        let listed=Vec.new<str>()
+        let tokens=Vec.new<str>()
+        for j in 0..names.len() {
+            if j<8 { listed.push("${names[j]}: ${notes[j]}") }
+            tokens.push("test_weakening|${names[j]}|${notes[j]}|${hook_key(val(current,names[j]))}")
+        }
+        out.push(hook_post_flag("test_weakening","test-guard",notice_post_tests().replace("%s",std.text.join(listed,"; ")),names[0],unique_sorted(names),tokens))
+    }
+    if !unknown.is_empty() { out.push(hook_unavailable(notice_missing_text().replace("%s",std.text.join(hook_take(unknown,5),", ")))) }
+}
+fn guard_post(p:HookPaths,payload:std.json.Value,previous:std.json.Value,obs:HookObservation,mut errors:str) -> Vec<str> needs { Codec,std.sys.Env,std.sys.Process,std.sys.Fs,std.os.Libc,std.sys.Random } fails { Problem } {
+    let wt=p.root.clone()
+    if !guard_post_tools().contains(field(payload,"tool_name")) { return [] }
+    if obs.snap.is_null() { return [hook_unavailable(if obs.base=="" { "$wt is not a git worktree" } else { "git diff against ${obs.base} failed" })] }
+    let out=Vec.new<str>()
+    let base=if previous.get_view("base").is_some() { field(previous,"base") } else { obs.base.clone() }
+    let current=hook_files(obs.snap)
+    let (delta,unknown)=hook_delta(previous,obs.snap)
+    let mine=Vec.new<str>()
+    for path in delta {
+        if !path.starts_with(".claude/settings") && !path.starts_with(".claude/hooks/") && !path.starts_with(".claude/conductor-guard") { mine.push(path.clone()) }
+    }
+    if !unknown.is_empty() { out.push(hook_unavailable("no comparable metadata in the older snapshot for ${unknown.len()} file(s), including ${std.text.join(hook_take(unknown,5),", ")}")) }
+    let gone=Vec.new<str>()
+    if previous.get_view("worktree").is_none() || field(previous,"worktree")==wt {
+        let (clean,removed)=hook_rollback(wt,base,current,mine,obs.against)
+        gone=removed.clone()
+        let before=field(previous,"head")
+        let head=field(obs.snap,"head")
+        if !mine.is_empty() && before!="" && head!="" && head!=before {
+            let remote=try { hook_moved(wt,before,head,val(hook_marks(previous),wt))? } catch { Problem { .. }=>[] }
+            clean=union_keys(clean,remote)
+        }
+        let left=Vec.new<str>()
+        for path in mine { if !clean.contains(path) { left.push(path.clone()) } }
+        mine=left
+    }
+    let scope=hook_post_scope(p,hook_files(previous),current,mine,gone,field(payload,"session_id"),mut errors)
+    if scope!="" { out.push(scope) }
+    hook_test_notes(wt,base,previous,obs.snap,mine,gone,mut out)?
+    if field(payload,"tool_name")=="Bash" && matches("\\bgit\\b.*\\bcommit\\b",field(val(payload,"tool_input"),"command")) {
+        let msg=try { hook_git(wt,["log","-1","--format=%H%n%B"])? } catch { Problem { .. }=>return out }
+        if msg.contains("\n") {
+            let hits=disk_match(guard_trailer_re(),after(msg,locate(msg,"\n")+1))?
+            if !hits.is_empty() {
+                let reason=notice_trailer().replace("%s",first_chars(hits[0].trim(),80)).replace("BLOCKED","FLAGGED")
+                out.push(hook_post_flag("ai_trailer","danger-guard","$reason${notice_amend()}","",[],["ai_trailer|${msg.split("\n")[0].trim()}"]))
+            }
+        }
+    }
+    out
+}

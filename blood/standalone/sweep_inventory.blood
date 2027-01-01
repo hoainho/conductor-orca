@@ -1,0 +1,89 @@
+namespace conductor
+
+struct SweepTree {
+    dev:u64,ino:u64,files:u64=0,size:i64=0,newest:i64=0,
+    unsafe_reasons:Vec<str>=[],stores:Vec<str>=[],markers:Vec<str>=[],links:Vec<str>=[],
+    signature:str="",fingerprint:str=""
+}
+fn sweep_nanos(t:std.os.Timespec) -> i64 { t.sec*1000000000+t.nsec }
+fn sweep_stamp_key(st:std.sys.CStat) -> str {
+    "${std.sys.stat_dev(st)}:${std.sys.stat_ino(st)}:${sweep_nanos(std.sys.stat_mtime(st))}:${sweep_nanos(std.sys.stat_ctime(st))}"
+}
+fn sweep_walk(dir:std.os.DirFd,name:str,path:str,st:std.sys.CStat,policy:Retention,dev:u64,root:bool,strong:bool,mut tree:SweepTree) needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let device=std.sys.stat_dev(st)
+    let ino=std.sys.stat_ino(st)
+    let key="$device:$ino"
+    let mode=std.sys.stat_mode(st)
+    let kind=mode&61440
+    let ctime=sweep_nanos(std.sys.stat_ctime(st))
+    let mtime=sweep_nanos(std.sys.stat_mtime(st))
+    let blocks=std.sys.stat_blocks(st)
+    let links=std.sys.stat_nlink(st)
+    let flags=std.sys.stat_flags(st)
+    if mtime>tree.newest { tree.newest=mtime }
+    if kind!=32768 && ctime>tree.newest { tree.newest=ctime }
+    if strong {
+        let tag=if root { "" } else { name.clone() }
+        let ct=if root { 0i64 } else { ctime }
+        tree.signature.push("(${repr(tag)}, ($device, $ino), $mode, ${std.sys.stat_size(st)}, $blocks, $links, $mtime, $ct, $flags)")
+    }
+    if device!=dev { tree.unsafe_reasons.push("filesystem-boundary");return }
+    if (flags&393222)!=0 { tree.unsafe_reasons.push("immutable") }
+    if kind==16384 || links<2 || !tree.links.contains(key) { tree.size+=blocks*512 }
+    if kind!=16384 {
+        tree.files+=1
+        if links>1 { tree.links.push(key) }
+        if name==".git" {
+            if kind==32768 { tree.markers.push(path.clone()) }
+            else { tree.unsafe_reasons.push("git-unverified") }
+        }
+        let folded=disk_key(name)?
+        if kind==32768 && folded.ends_with(".bundle") { tree.unsafe_reasons.push("git-bundle-file") }
+        if folded.contains("playpark") || folded.contains("smartosc") { tree.unsafe_reasons.push("report-only-company") }
+        if kind==8192 || kind==24576 { tree.unsafe_reasons.push("device-node") }
+        return
+    }
+    let child=dir.open_dir_at_nofollow(name)?
+    defer std.os.DirFd.close_quiet(move child)
+    let objects=false
+    let refs=false
+    for entry in sweep_names(child)? {
+        let next=child.fstatat(entry,std.os.AT_SYMLINK_NOFOLLOW)?
+        if (std.sys.stat_mode(next)&61440)==16384 {
+            if entry=="objects" { objects=true }
+            if entry=="refs" { refs=true }
+            if name!=".git" && sweep_private(policy,entry)?!="" { tree.unsafe_reasons.push("report-only-company") }
+        }
+        sweep_walk(child,entry,"$path/$entry",next,policy,dev,false,strong,mut tree)?
+    }
+    if name==".git" || (objects && refs) { tree.stores.push(path.clone()) }
+    if sweep_stamp_key(child.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?)!=sweep_stamp_key(st) { fail Problem { message:"unit changed during inventory" } }
+}
+fn sweep_inventory(dir:std.os.DirFd,name:str,path:str,policy:Retention,strong:bool,hook:bool) -> SweepTree needs { Codec,std.os.Libc } fails { Problem,std.os.Errno } {
+    let info=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+    let dev=std.sys.stat_dev(dir.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?)
+    let tree=SweepTree { dev:std.sys.stat_dev(info),ino:std.sys.stat_ino(info) }
+    let expected=if hook { 32768u16 } else { 16384u16 }
+    if (std.sys.stat_mode(info)&61440)!=expected { tree.unsafe_reasons.push("not-a-physical-unit") }
+    sweep_walk(dir,name,path,info,policy,dev,true,strong,mut tree)?
+    tree.unsafe_reasons=unique_sorted(tree.unsafe_reasons)
+    if strong { tree.signature=receipt_digest(tree.signature) }
+    tree.fingerprint=receipt_digest("${tree.files}:${tree.size}:${tree.newest}")
+    tree
+}
+fn sweep_hook_lock(dir:std.os.DirFd,name:str,create:bool) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno,Problem } {
+    let mode=if create { std.os.O_CREAT } else { 0i32 }
+    let fd=dir.open_at_bytes("$name.lock",std.os.O_RDWR|std.os.O_NONBLOCK|std.os.o_nofollow()|mode,384)?
+    try {
+        let st=fd.fstat()?
+        let uid=std.os.current_euid()
+        if (std.sys.stat_mode(st)&61440)!=32768 || uid.is_none() || std.sys.stat_uid(st)!=(uid ?? 0) || std.sys.stat_nlink(st)!=1 {
+            fail Problem { message:"unsafe hook lock" }
+        }
+        std.os.flock(fd,.ExclusiveNonBlocking)?
+    } catch {
+        Problem { message }=>{ std.os.close_quiet(move fd);fail Problem { message } },
+        std.os.Errno { code }=>{ std.os.close_quiet(move fd);fail std.os.Errno { code } }
+    }
+    move fd
+}

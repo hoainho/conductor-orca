@@ -1,5 +1,7 @@
 # conductor-orca
 
+For the **Blood candidate on macOS arm64**, [build a separate package](blood/BUILD.md) and follow the [installation and recovery guide](blood/upgrade/guide.md). Blood requires a dedicated local NanoBrain instance. Keep the original Python checkout for upgrades and rollback.
+
 Orca-side toolkit for the owner's conductor: Jev checkpoints, nano-brain context packs, an identity (alias) guard, and Jev-judged omp TTSR rules for workers.
 Policy lives in `~/.orca/bots/nho/policy` (`playbook.md`, `providers.json`, `aliases.json`, `profiles/`). Everything here is read-only against that policy, nano-brain, git config and omp config.
 

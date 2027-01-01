@@ -1,0 +1,118 @@
+namespace conductor
+fn dispatch_user_text(v:std.json.Value) -> str { if v.is_str() { text(v) } else if v.is_null() { "" } else { v.encode() } }
+fn dispatch_rows(file:str,mut warning:str) -> Vec<std.json.Value> needs { Codec,std.sys.Fs } fails { std.sys.IoError } {
+    let raw=try { std.sys.Fs.read(file)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return [],_=>? }
+    let rows=Vec.new<std.json.Value>()
+    let skipped=0u64
+    let index=0u64
+    while index<raw.len() {
+        let start=index
+        while index<raw.len() && raw[index]!=10 { index+=1 }
+        let end=index
+        index+=1
+        let line=try { std.text.from_utf8_slice(raw[start..end])? } catch { std.Malformed { .. }=>{ skipped+=1;continue } }
+        let row=parsed(line)
+        if !valid_ledger_row(row) { skipped+=1;continue }
+        rows.push(row)
+    }
+    if skipped>0 { warning.push("ledger: warning: skipped $skipped malformed or incomplete ledger rows\n") }
+    rows
+}
+fn dispatch_predecessor(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock } fails { DispatchError,Problem,std.sys.IoError } {
+    let role=field(d.task,"role")
+    if role!="implement" && role!="fix" { return }
+    let key="CONDUCTOR_REQUIRE_OUTCOME_FROM"
+    let cutoff=std.sys.Env.var(key) ?? ""
+    if std.sys.Env.var(key).is_none() {
+        if d.company.get_view("require_outcome_from").is_none() { return }
+        key="profiles/${d.profile}.json: require_outcome_from"
+        cutoff=field(d.company,"require_outcome_from")
+    } else if cutoff=="" { return }
+    let time=session_us(cutoff)
+    if time<0 { fail DispatchError { message:"$key must be an ISO-8601 timestamp or date" } }
+    if time>std.time.wall_ns()/1000 { d.warning.push("dispatch: warning: $key is in the future; gate inactive\n");return }
+    let lineage=route_lineage(d.task)?
+    if d.task.get_view("lineage").is_none() {
+        let note=if lineage=="" { "cannot check predecessor outcomes" } else { "using task id" }
+        d.warning.push("dispatch: warning: task has no explicit lineage; $note\n")
+    }
+    if lineage=="" { return }
+    let done=Vec.new<str>()
+    let latest=std.json.Value.Null
+    for row in dispatch_rows(d.ledger,mut d.warning)? {
+        if field(row,"company")!=d.profile { continue }
+        if final_result(row) { done.push(field(row,"dispatch")) }
+        if !opening(row) || !hook_list(["implement","fix"]).contains(field(row,"role")) || dispatch_user_text(val(row,"item"))!=d.item { continue }
+        let id=setting_or_default(field(row,"lineage"),setting_or_default(field(row,"quota_task"),setting_or_default(field(row,"task"),field(row,"dispatch"))))
+        let opened=session_us(field(row,"ts"))
+        if id==lineage && opened>=time { latest=row.clone();time=opened }
+    }
+    let id=field(latest,"dispatch")
+    if id=="" || done.contains(id) { return }
+    let status=Vec.new<str>()
+    if !receipt(latest,mut status,true) { d.warning.push("dispatch: warning: Orca status unavailable for $id; not blocking\n") }
+    else if field(parsed(object(status)),"run_status")!="in_progress" {
+        let cmd=dispatch_line(["${d.bin}/ledger-append","result","--profile",d.profile.clone(),"--dispatch",id.clone()])
+        fail DispatchError { message:"ended implement dispatch $id has no final outcome; run:\n$cmd --outcome '<accepted|send_back|failed|abandoned>' --evidence '<review|test|owner>:REF'" }
+    }
+}
+fn dispatch_flip(task:std.json.Value,rules:std.json.Value) -> std.json.Value needs { Codec } fails { Problem } {
+    let role=field(task,"role")
+    let table=val(rules,"gpt_out_flip")
+    if !hook_list(["implement","plan","debug","research","mechanical"]).contains(role) || !route_truth(table) { return .Null }
+    let tags=strings(val(task,"tags"))
+    let large=field(task,"tier").lower()=="l"
+    let context=task_count(task,"context_tokens")?
+    let key=""
+    if role=="plan" {
+        let limit=val(val(val(rules,"pools"),field(rules,"fallback_pool")),"context_limit").as_i64() ?? 0
+        let architecture=large || context>limit || intersects(tags,["ambiguous","architecture","multi_service","new_design"])
+        key=field(val(table,"plan"),if architecture { "architecture" } else { "default" })
+    } else {
+        let hard=large || intersects(tags,["ambiguous","hard","cross_module_refactor"]) || task_count(task,"send_backs")?>=2
+        key=field(val(table,"other"),if hard { "hard" } else { "default" })
+    }
+    let effort=setting_or_default(field(task,"level"),setting_or_default(field(rules,"default_level"),"high"))
+    if key=="" || model_chain(key,rules,effort,context).is_empty() { return .Null }
+    let roles=val(rules,"roles")
+    let row=assigned(val(roles,role),"options",object([key.clone(),q("GPT is out for the week (owner 238/e5028): this step runs on Claude")]))
+    parsed(update_json(rules,["roles",update_json(roles,[role,row.encode()]),"forced_model",q(key)]))
+}
+fn dispatch_preview(d:Dispatch,rules:std.json.Value) -> Reply needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let c=parse_cli("model-route",["--task","-","--profile",d.profile.clone(),"--item",d.item.clone()],[],[],["--task","--profile","--item"],["--task"])
+    let task=route_task(d.task)
+    if !d.dry { return decide_model(true,c,task,rules,d.policy)? }
+    let parent=absolute(setting("TMPDIR","/tmp"))
+    let dir=std.os.DirFd.open_dir(parent)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let tag="dispatch-route-${run_uuid("",false)}"
+    dir.mkdir_at_bytes(tag,448)?
+    let base="$parent/$tag"
+    defer {
+        let _=try dir.unlink_at("$tag/judge",0)
+        let _=try dir.unlink_at("$tag/otel",0)
+        let _=try dir.unlink_at(tag,std.os.AT_REMOVEDIR)
+    }
+    let patch=try { std.sys.EnvPatch.new().set("JEV_LOG","$base/judge")?.set("CONDUCTOR_OTEL_LOG","$base/otel")?.set("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT","disabled")? } catch { std.Malformed { .. }=>fail DispatchError { message:"invalid preview environment" } }
+    provide { std.sys.Env.Overlay(move patch) } { decide_model(false,c,task,rules,d.policy)? }
+}
+fn dispatch_accept(r:Reply,route:std.json.Value) needs { std.sys.Stdio } fails { DispatchError } {
+    let reasons=strings(val(route,"refusal_reasons"))
+    let escalation=strings(val(route,"escalation_reasons"))
+    if r.code==3 && hook_list(["review","verify"]).contains(field(route,"role")) && escalation.contains("cross_family_impossible") { reasons=["cross_family_impossible"] }
+    if r.code==11 && reasons.contains("context_over_pool_limit") {
+        dispatch_echo(r.out)?
+        fail DispatchError { code:11,message:"needs_split: no eligible route fits the task context" }
+    }
+    if !reasons.is_empty() {
+        dispatch_echo(r.out)?
+        fail DispatchError { message:"no worker started; correct route inputs or policy: ${std.text.join(reasons,", ")}" }
+    }
+    if (r.code==0 || r.code==4) && field(route,"escalate_to")=="owner" {
+        dispatch_echo(r.out)?
+        let reason=if escalation.contains("repair_rounds_exhausted") { field(route,"approval_instructions") } else { "ask the owner on this bot's own item (needs-you); once approved, use route-decision record --approver owner --owner-ref <event ID>" }
+        fail DispatchError { code:4,message:"no worker started; $reason" }
+    }
+    if r.code!=0 { fail DispatchError { message:"model-route failed (exit ${r.code})" } }
+    if !route.is_object() { fail DispatchError { message:"model-route returned no route" } }
+}

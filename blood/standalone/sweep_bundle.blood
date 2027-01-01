@@ -1,0 +1,96 @@
+namespace conductor
+fn sweep_write_alternates(root:str,objects:Vec<str>) needs { std.sys.Fs } fails { Problem,std.sys.IoError } {
+    for path in objects { if path.contains("\n") || path.contains("\r") { fail Problem { message:"newline in Git objects path" } } }
+    let fd=std.sys.Fs.open("$root/objects/info/alternates",.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd,"${std.text.join(objects,"\n")}\n")?
+}
+fn sweep_bundle(s:Storage,proof:BackupProof,folder:str,state:str,destination:str,unit:str,format:str,stores:Vec<str>) -> str
+    needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Random,std.sys.Process } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let updates=""
+    let exclude=""
+    let refs=parsed("{}")
+    let tips=Vec.new<str>()
+    for ref in unique_sorted(keys(proof.refs)) {
+        let oid=field(proof.refs,ref)
+        tips.push(oid.clone())
+        if !stores.is_empty() && proof.prereqs.contains(oid) { continue }
+        updates.push("create $ref $oid\n")
+        set_field(mut refs,ref,q(oid))
+    }
+    if !stores.is_empty() { for oid in unique_sorted(proof.prereqs) { exclude.push("^$oid\n") } }
+    let hash=receipt_digest("$unit\x00${proof.root}\x00$updates$exclude")
+    let name="sweep-$hash.bundle"
+    if !destination.starts_with("$state/") { fail Problem { message:"invalid bundle destination" } }
+    let rel=after(destination,state.len()+1)
+    let dir=std.os.DirFd.open_dir_nofollow(state)?
+    defer std.os.DirFd.close_quiet(move dir)
+    let dest=sweep_folder(dir,rel.split("/"),0,true)?
+    defer std.os.DirFd.close_quiet(move dest)
+    let temp="bundle-${std.Uuid.v4()?.text()}"
+    let stage=std.os.DirFd.open_dir_nofollow(folder)?
+    defer std.os.DirFd.close_quiet(move stage)
+    stage.mkdir_at_bytes(temp,448)?
+    let path="$folder/$temp"
+    let verify="$path/verify"
+    let proxy="$path/proxy"
+    let bundle="$path/repo.bundle"
+    let existing="$destination/$name"
+    let init:Vec<str>=["init","--bare","--quiet","--object-format=$format",verify.clone()]
+    let _=disk_run(s,"git",init,"",60)?
+    if !stores.is_empty() { sweep_write_alternates(verify,stores)? }
+    if sweep_present(dest,name)? {
+        if sweep_kind(dest,name)?!=32768 { fail Problem { message:"not a regular file" } }
+        bundle=existing.clone()
+    } else {
+        init[4]=proxy.clone()
+        let _=disk_run(s,"git",init,"",60)?
+        let sources:Vec<str>=["${proof.root}/objects"]
+        for store in stores { sources.push(store.clone()) }
+        sweep_write_alternates(proxy,sources)?
+        let _=sweep_git(s,proxy,["update-ref","--stdin"],updates,true)?
+        let _=sweep_git(s,proxy,["bundle","create",bundle.clone(),"--all","--stdin"],exclude,false)?
+    }
+    let _=sweep_git(s,verify,["bundle","verify",bundle.clone()],"",false)?
+    let actual=sweep_refs(sweep_git(s,verify,["bundle","unbundle",bundle.clone()],"",true)?)?
+    if canonical_json(actual)!=canonical_json(refs) { fail Problem { message:"wrong refs in recovery bundle" } }
+    let _=sweep_history(s,verify,tips,true)?
+    if bundle!=existing {
+        let from=stage.open_dir_at_nofollow(temp)?
+        defer std.os.DirFd.close_quiet(move from)
+        let fd=from.open_at_bytes("repo.bundle",std.os.O_RDONLY|std.os.O_NONBLOCK|std.os.o_nofollow(),0)?
+        defer std.os.close_quiet(move fd)
+        if (std.sys.stat_mode(fd.fstat()?)&61440)!=32768 { fail Problem { message:"not a regular file" } }
+        std.os.fchmod(fd.borrow().raw_fd(),384)?
+        std.os.sync(fd)?
+        from.link_at_bytes("repo.bundle",dest,name,0)?
+        dest.sync()?
+    }
+    sweep_wipe(stage,temp)?
+    existing
+}
+fn sweep_publish(s:Storage,proofs:Vec<BackupProof>,durable:DurableStore,state:str,folder:str,path:str,mut row:std.json.Value)
+    needs { Codec,std.os.Libc,std.sys.Fs,std.sys.Random,std.sys.Process } fails { Problem,std.os.Errno,std.sys.IoError } {
+    let rel=after(path,state.len()+1)
+    let destination=if rel.starts_with("claude-dispatch/") { parent_dir(path) } else { "$state/bundles/${sweep_leaf(path)}" }
+    let published=Vec.new<str>()
+    for proof in proofs {
+        if !proof.bundle { continue }
+        let refs=keys(proof.refs)
+        if refs.is_empty() { fail Problem { message:"no verified references for bundle" } }
+        let format=if field(proof.refs,refs[0]).len()==64 { "sha256" } else { "sha1" }
+        let stores=durable.stores.lookup(format) ?? Vec.new<str>()
+        if !stores.is_empty() && !proof.prereqs.is_empty() {
+            let partial=try { Option.Some(sweep_bundle(s,proof,folder,state,destination,rel,format,stores)?) }
+                catch { Problem { .. }=>.None,_=>? }
+            if partial is .Some(filename) { published.push(filename.clone());continue }
+        }
+        try {
+            if proof.shallow && !proof.missing.is_empty() { fail Problem { message:"git-shallow-unpushed" } }
+            published.push(sweep_bundle(s,proof,folder,state,destination,rel,format,[])?)
+        } catch {
+            Problem { message }=>{ if !yes(val(row,"drop_git")) { fail Problem { message } };git_issue(mut row,message) },_=>?
+        }
+    }
+    if !published.is_empty() { set_field(mut row,"bundles",std.json.encode(published)) }
+}

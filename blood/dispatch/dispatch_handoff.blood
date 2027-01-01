@@ -1,0 +1,137 @@
+namespace conductor
+fn dispatch_signal(d:Dispatch,old:std.json.Value,id:str,why:str) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let row=parsed("{}")
+    dispatch_copy(mut row,old,["company","bot","item","dispatch","task","role","model_requested","attempt"])
+    let hash=Codec.sha1_init()
+    let ns:Vec<u8>=[107,167,184,18,157,173,17,209,128,180,0,192,79,212,48,200]
+    Codec.sha1_feed(hash,ns)
+    Codec.sha1_feed(hash,"${field(old,"dispatch")}:$why:${setting_or_default(id,"None")}")
+    let raw=Vec.filled<u8>(20,0)
+    Codec.sha1_finish(hash,mut raw)
+    raw[6]=(raw[6]&15)|80
+    raw[8]=(raw[8]&63)|128
+    let hex=""
+    for i in 0u64..16u64 {
+        let a=(raw[i]/16).to_u64()
+        let b=(raw[i]%16).to_u64()
+        hex.push(piece("0123456789abcdef",a,a+1))
+        hex.push(piece("0123456789abcdef",b,b+1))
+    }
+    row=parsed(update_json(row,["run_id",q(run_uuid(hex,true)),"ts",q(observed_at(std.time.wall_ns())),"event_type",q("update"),"dispatch_event",q("quota_signal"),
+        "provider",q("devin"),"model_actual",val(old,"model_launched").encode(),"reason",q(why),"outcome",q("pending")]))
+    if id!="" { set_field(mut row,"credential_id",id) }
+    try { let _=append_checked(d.ledger,row,true)? } catch { Problem { message } if message.starts_with("duplicate, kept existing")=>return,_=>? }
+}
+fn dispatch_credential(v:std.json.Value) -> str {
+    if type_name(v)=="int" && num(v)>0.0 && num(v)<9007199254740992.0 { v.encode() } else { "" }
+}
+fn dispatch_handoff(mut d:Dispatch) needs { Codec,std.sys.Fs,std.sys.Env,std.sys.Process,std.sys.Clock,std.sys.Random,std.sys.Net,std.sys.Stdio,std.os.Libc } fails { DispatchError,DecisionError,DecisionScope,Problem,std.sys.IoError,std.os.Errno } {
+    let id=opt(d.c,"--dispatch")
+    let task=opt(d.c,"--task")
+    let checkpoint=opt(d.c,"--checkpoint")
+    let old=std.json.Value.Null
+    let signal=std.json.Value.Null
+    for row in dispatch_rows(d.ledger,mut d.warning)? {
+        if field(row,"dispatch")!=id { continue }
+        let kind=field(row,"dispatch_event")
+        if kind=="dispatch" || kind=="handoff" { old=row.clone() }
+        if field(row,"task")==task && val(row,"schema_version").encode()=="1" && field(row,"provider")=="devin" &&
+            hook_list(["weekly_exhausted","devin_seat_stopped"]).contains(field(row,"reason")) && (field(row,"run_status")=="quota" || kind=="quota_signal") { signal=row.clone() }
+    }
+    let current=field(old,"model_launched")
+    if current=="" { fail DispatchError { message:"no verified dispatch gate ledger row for the predecessor" } }
+    if field(old,"approver")=="delegate" { fail DispatchError { code:5,message:"quota wait: delegated approval authorizes no alternate or handoff; old worker was not stopped" } }
+    let running=opt(d.c,"--running-credential")
+    let stopped=field(signal,"reason")=="devin_seat_stopped"
+    if running=="" && !stopped {
+        if !kind_of(checkpoint,.File) { fail DispatchError { message:"checkpoint must be a regular file" } }
+        if read(checkpoint)?.trim()=="" { fail DispatchError { message:"checkpoint is empty" } }
+    }
+    let role=field(old,"role")
+    let limited=d.c.opts.contains("--rate-limited")
+    if hook_list(["review-astra63-owner","implement-astra63-owner"]).contains(field(old,"route_lane")) {
+        let why=if limited { "rate_limit_429" } else { "owner-pinned $role prohibits handoff" }
+        fail DispatchError { code:5,message:"quota wait: $why; no alternate; the old worker was not stopped" }
+    }
+    if !dispatch_grant(old).is_null() {
+        let kind=if val(old,"standing_repair_approval").is_null() { "run" } else { "repair" }
+        fail DispatchError { code:5,message:"quota wait: a standing $kind approval prohibits handoff; the old worker was not stopped" }
+    }
+    if exact_lane(role,current) { fail DecisionError { message:"exact override prohibits handoff; the old worker was not stopped" } }
+    let shown=dispatch_show(dispatch_local("orchestration","worker-show",["--dispatch",id.clone()]),mut d.warning)?
+    let ctx=dispatch_need(shown,"dispatch")?
+    d.existing=dispatch_need(dispatch_show(dispatch_local("worktree","show",["--worktree",d.worktree.clone()]),mut d.warning)?,"worktree")?
+    let wt=text(dispatch_need(d.existing,"id")?)
+    if field(ctx,"id")!=id || field(ctx,"taskId")!=task || field(old,"task")!=task { fail DispatchError { message:"old dispatch does not match the requested task" } }
+    if field(val(ctx,"hostScope"),"kind")!="local" || field(val(shown,"worker"),"worktreeId")!=wt { fail DecisionScope { message:"old dispatch does not own the requested local worktree" } }
+    d.profile=field(old,"company")
+    d.item=val(old,"item").encode()
+    d.company=active_profile(d.profile)?
+    d.repo="id:${field(d.existing,"repoId")}"
+    let repos=val(d.company,"repos")
+    let allowed=false
+    for i in 0..repos.len() { if field(elem(repos,i),"orca_repo")==d.repo { allowed=true } }
+    if !allowed { fail DecisionScope { message:"repo ${d.repo} is not in profile ${d.profile}" } }
+    dispatch_latest(mut d,id,task)?
+    let devin=provider(current)=="devin"
+    let models=val(d.rules,"models")
+    let family=if role=="chore" && devin { "minimax" } else { route_family(current,models) }
+    let key=gate_model(current,models,family)
+    if key=="" { fail DispatchError { message:"$current is not in the routing model table; the old worker was not stopped" } }
+    let weekly=d.c.opts.contains("--weekly-exhausted")
+    if !devin && (weekly || running!="") { fail DispatchError { message:"weekly_exhausted and running credential checks require a Devin predecessor" } }
+    weekly=devin && (weekly || !signal.is_null() || matches("(?is)\\bfailed_precondition\\b.*\\bweekly usage quota (?:has been )?exhausted\\b",field(ctx,"lastFailure")))
+    let recorded=dispatch_credential(val(signal,"credential_id"))
+    let failed=opt(d.c,"--credential-id")
+    if weekly && recorded!="" && failed!="" && failed!=recorded { fail DispatchError { message:"credential id conflicts with the predecessor's quota signal" } }
+    if recorded!="" { failed=recorded.clone() }
+    if stopped {
+        if running!="" && running!=recorded { fail DispatchError { message:"running credential conflicts with the predecessor's telemetry" } }
+        running=recorded.clone()
+    }
+    if running!="" && weekly {
+        if failed!="" && failed!=running { fail DispatchError { message:"running credential conflicts with the predecessor's quota signal" } }
+        failed=running.clone()
+    }
+    if !d.dry && weekly && running=="" && (signal.is_null() || failed!=recorded) { dispatch_signal(d,old,failed,"weekly_exhausted")? }
+    let req=DispatchQuota { role:role.clone(),family:family.clone(),current:current.clone(),task:text(dispatch_need(old,"quota_task")?),context:dispatch_need(old,"context_tokens")?,
+        rate:limited && !weekly,dry:d.dry,weekly,failed,running:running.clone() }
+    let choice=try { dispatch_quota(d.bin,req,mut d.warning)? } catch {
+        DispatchError { code:3,.. } if running!="" && weekly=>DispatchChoice { selector:"",reason:"devin_seat_stopped" },_=>?
+    }
+    let level=dispatch_level(current)
+    d.selected=choice.selector.clone()
+    if running=="" {
+        if !hook_list(["claude","gpt"]).contains(family) || (current==d.selected && !weekly) || d.selected!="${field(val(models,key),"devin")}:$level" {
+            fail DispatchError { code:5,message:"no same-model Devin handoff authorized by quota; old worker was not stopped" }
+        }
+        d.policy=read_json("${policy_dir()}/providers.json")?
+        dispatch_require(d,role,d.selected)?
+    } else {
+        if !d.dry { dispatch_signal(d,old,running,"devin_seat_stopped")? }
+        if d.selected!="" {
+            d.policy=read_json("${policy_dir()}/providers.json")?
+            if !model_chain(key,d.rules,level,val(old,"context_tokens").as_i64() ?? 0).contains(d.selected) || dispatch_provider(d,role,provider(d.selected))!="" { d.selected="" }
+            else if d.selected.starts_with("anthropic/") {
+                let scope=val(old,"claude_handoff_scope")
+                if scope.is_null() { d.selected="" }
+                else { d.scope=dispatch_scope(parsed(object(["role",q(role),"scope",scope.encode()])))? }
+            }
+        }
+    }
+    d.row=parsed(object(["dispatch_event",q("handoff"),"company",q(d.profile),"bot",val(d.company,"bot").encode(),"item",d.item.clone(),"task",q(task),"role",q(role),
+        "model_requested",q(current),"quota_task",q(req.task),"lineage",q(setting_or_default(field(old,"lineage"),req.task)),"context_tokens",req.context.encode(),
+        "checkpoint_id",dispatch_need(old,"checkpoint_id")?.encode(),"attempt","${(val(old,"attempt").as_i64() ?? 0)+1}","retry_of",q(id),"from_model",q(current),"to_model",q(d.selected),"reason",q(choice.reason)]))
+    let sha=dispatch_stop(mut d,id,task,checkpoint)?
+    if d.selected=="" { fail DispatchError { code:5,message:"stopped Devin seat; no authorized replacement is available; resume from the checkpoint" } }
+    set_field(mut d.row,"sha",sha.encode())
+    dispatch_copy(mut d.row,choice.extra,keys(choice.extra))
+    dispatch_copy(mut d.row,old,["decision_id","approver","risk_flags","override_by","owner_ref","auto_default","auto_default_reasons","jev_choice","repair_round","independence_waived_quota","auto_family_flip","flipped_from","quota_evidence","claude_handoff_scope","unowned_storage"])
+    if dispatch_plan(role,d.selected) { set_field(mut d.row,"route_lane",q("plan-astra63")) }
+    if !d.dry {
+        let marks=dispatch_mark(old,mut d.warning)
+        if marks.len()>0 { set_field(mut d.row,"flags",marks.encode()) }
+    }
+    d.retry=["--task",task,"--run",text(dispatch_need(ctx,"runId")?),"--retry-of",id]
+    dispatch_start(mut d)?
+}

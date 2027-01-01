@@ -1,0 +1,148 @@
+namespace conductor
+
+fn wrapper_name(rel:str) -> str {
+    for name in installed_tools() { if rel==".conductor-orca/bin/$name" { return name.clone() } }
+    ""
+}
+fn rule_path(root:str,rel:str) -> str needs { Codec } {
+    if !matches("^\\.omp/rules/[A-Za-z0-9][A-Za-z0-9._-]*\\.md\\z",rel) { return "" }
+    "$root/rules/ttsr/${after(rel,11)}"
+}
+fn permitted_entry(root:str,e:std.json.Value,removal:bool) -> bool needs { Codec,std.sys.Fs } {
+    let rel=field(e,"path")
+    let dirs:Vec<str> = [".conductor-orca",".conductor-orca/bin",".omp",".omp/rules"]
+    match field(e,"kind") {
+        "dir"=>dirs.contains(rel),
+        "file"=>rel==".conductor-orca/config.json" || wrapper_name(rel)!="",
+        "symlink"=>{
+            if rel==".conductor-orca/toolkit" { return true }
+            let rule=rule_path(root,rel)
+            rule!="" && field(e,"target")==rule && (removal || kind_of(rule,.File))
+        },
+        _=>false
+    }
+}
+fn all_entries(manifest:std.json.Value) -> Vec<std.json.Value> {
+    let out=Vec.new<std.json.Value>()
+    for group in [val(manifest,"entries"),val(val(manifest,"next"),"entries")] {
+        for i in 0..group.len() { out.push(elem(group,i)) }
+    }
+    out
+}
+fn read_manifest(site:Installation,removal:bool) -> std.json.Value needs { Codec,std.sys.Fs } fails { Problem } {
+    let path=install_path(site.target,".conductor-orca/manifest.json")?
+    let st=try { std.sys.Fs.lstat(path)? } catch {
+        std.sys.IoError { kind:.NotFound,.. }=>return .Null,
+        std.sys.IoError { kind:.NotDir,.. }=>return .Null,
+        std.sys.IoError { kind,path }=>fail Problem { message:run_io_message(kind,path) }
+    }
+    if st.kind==.Symlink { fail Problem { message:"manifest path is a symlink" } }
+    let m=try { read_json(path)? } catch {
+        Problem { message }=>fail Problem { message:"manifest unreadable ($message); inspect $path by hand" }
+    }
+    let errors=validate(m,install_manifest_schema())
+    if !errors.is_empty() { fail Problem { message:"manifest invalid: ${std.text.join(errors.slice(0,std.num.min<u64>(3,errors.len())),"; ")}" } }
+    if install_real(field(m,"target"))!=site.target { fail Problem { message:"manifest belongs to ${field(m,"target")}, not ${site.target}" } }
+    if field(m,"status")=="complete" && m.get_view("next").is_some() { fail Problem { message:"manifest is complete but carries a pending state" } }
+    for e in all_entries(m) {
+        if !permitted_entry(site.root,e,removal) { fail Problem { message:"manifest lists a path or link target outside what this toolkit owns: ${repr(field(e,"path"))}" } }
+        let _=install_path(site.target,field(e,"path"))?
+    }
+    m
+}
+fn same_entry(have:std.json.Value,want:std.json.Value) -> bool {
+    if have.is_null() || field(have,"kind")!=field(want,"kind") { return false }
+    for key in ["target","sha256"] { if want.get_view(key).is_some() && val(have,key)!=val(want,key) { return false } }
+    true
+}
+fn toolkit_owned(site:Installation,rel:str,have:std.json.Value,m:std.json.Value) -> bool needs { std.sys.Fs,Codec } {
+    let tool=wrapper_name(rel)
+    if tool!="" { return field(have,"kind")=="file" && field(have,"sha256")==install_hash(install_wrapper(tool)) }
+    if rel==".conductor-orca/config.json" {
+        for inputs in [val(m,"inputs"),val(val(m,"next"),"inputs")] {
+            let raw=config_body(inputs)
+            try { valid_config(parsed(raw),rel)? } catch { Problem { .. }=>continue }
+            if field(have,"kind")=="file" && field(have,"sha256")==install_hash(raw) { return true }
+        }
+        return false
+    }
+    if field(have,"kind")!="symlink" { return false }
+    if rel==".conductor-orca/toolkit" { return field(have,"target")==site.root }
+    let rule=rule_path(site.root,rel)
+    rule!="" && field(have,"target")==rule && kind_of(rule,.File)
+}
+fn write_manifest(site:Installation,m:std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError,Problem } {
+    let path=install_path(site.target,".conductor-orca/manifest.json")?
+    let dir=parent_dir(path)
+    std.sys.Fs.make_dir_all(dir)?
+    replace_private(dir,path,"${pretty(canonical_json(m),2)}\n")?
+}
+fn merged_entries(entries:Vec<std.json.Value>) -> str {
+    let out=Vec.new<str>()
+    let seen=Map.new<str,u64>()
+    for e in entries {
+        let id=array([q(field(e,"path")),q(field(e,"kind")),val(e,"sha256").encode(),val(e,"target").encode()])
+        if seen.lookup(id) is .Some(i) {
+            if yes(val(e,"created")) { out[i]=update_json(parsed(out[i]),["created","true"]) }
+        } else { seen.insert(id,out.len()); out.push(e.encode()) }
+    }
+    array(out)
+}
+fn install_reply(code:u8,fields:Vec<str>) -> Reply {
+    Reply { code,out:"${pretty(object(fields),2)}\n" }
+}
+fn remove_install(site:Installation) -> Reply needs { Codec,std.sys.Fs,std.os.Libc } fails { Problem,std.sys.IoError } {
+    let m=read_manifest(site,true)?
+    let removed=Vec.new<str>()
+    let kept=Vec.new<str>()
+    let entries=all_entries(m)
+    let left=Vec.new<std.json.Value>()
+    let files=Vec.new<str>()
+    let dirs=Vec.new<str>()
+    for e in entries {
+        let rel=field(e,"path")
+        if field(e,"kind")=="dir" { if !dirs.contains(rel) { dirs.push(rel) } }
+        else if !files.contains(rel) { files.push(rel) }
+    }
+    for i in 0..files.len() {
+        let rel=files[files.len()-1-i].clone()
+        let path=install_path(site.target,rel)?
+        let have=disk_entry(path)?
+        if have.is_null() { removed.push("$rel (already absent)") }
+        else if toolkit_owned(site,rel,have,m) {
+            std.sys.Fs.remove(path)?
+            removed.push(rel)
+        } else {
+            for e in entries { if field(e,"path")==rel { left.push(e.clone()) } }
+            let reason=if rel==".conductor-orca/config.json" {
+                "config.json is not what the installer wrote for its recorded inputs (edited, or the inputs cannot be established); delete it by hand to finish removing the install"
+            } else { "not what this toolkit writes (modified or not ours); left in place" }
+            kept.push(object(["path",q(rel),"reason",q(reason)]))
+        }
+    }
+    let partial=!left.is_empty()
+    if !partial && !m.is_null() { std.sys.Fs.remove(install_path(site.target,".conductor-orca/manifest.json")?)? }
+    for nested in [true,false] {
+        for rel in dirs {
+            if rel.contains("/")!=nested { continue }
+            let path=install_path(site.target,rel)?
+            if field(disk_entry(path)?,"kind")!="dir" { continue }
+            let shared=rel==".omp" || rel==".omp/rules"
+            if !shared && (try { std.os.rmdir(path)?; true } catch { std.os.Errno { .. }=>false }) {
+                removed.push("$rel/")
+                continue
+            }
+            for e in entries { if field(e,"path")==rel { left.push(e.clone()) } }
+            let reason=if shared { "shared with other tools; never removed automatically (rmdir it if empty)" } else { "not empty (user or state files)" }
+            kept.push(object(["path",q("$rel/"),"reason",q(reason)]))
+        }
+    }
+    if partial {
+        let rest=parsed(object(["schema_version","1","toolkit",val(m,"toolkit").encode(),"target",q(site.target),"inputs",val(m,"inputs").encode(),
+            "options",val(m,"options").encode(),"status",q("complete"),"entries",merged_entries(left)]))
+        write_manifest(site,rest)?
+    }
+    let verdict=if m.is_null() { "not_installed" } else if partial { "partial" } else { "uninstalled" }
+    install_reply(if partial { 4 } else { 0 },["schema_version","1","command",q("uninstall"),"target",q(site.target),
+        "removed",std.json.encode(removed),"kept",array(kept),"verdict",q(verdict)])
+}

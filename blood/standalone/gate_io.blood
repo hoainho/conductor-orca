@@ -1,0 +1,147 @@
+namespace conductor
+
+fn gate_entries(path:str,mut err:str) -> std.json.Value needs { std.sys.Fs,std.os.Libc } {
+    try { entries(path)? } catch {
+        Problem { message }=>{ err.push("quota: reserve overrides ignored: $message\n");.Null },
+        std.os.Errno { .. } | std.sys.IoError { .. }=>{ err.push("quota: reserve overrides ignored: cannot read $path\n");.Null }
+    }
+}
+fn gate_prior(a:std.json.Value,b:std.json.Value) -> bool {
+    for key in ["floor","owner_item"] {
+        let x=num(val(a,key))
+        let y=num(val(b,key))
+        if x!=y { return x<y }
+    }
+    field(a,"owner_event")<field(b,"owner_event")
+}
+fn gate_grant(req:GateRequest,rules:std.json.Value,now:f64,path:str,mut err:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.os.Libc } {
+    if req.role!="review" && req.role!="security" && req.role!="verify" { return .Null }
+    let all=gate_entries(path,mut err)
+    let ordered=Vec.new<std.json.Value>()
+    for i in 0..all.len() {
+        let entry=elem(all,i)
+        let reason=override_validation(entry,rules,now)
+        if reason=="expires_at is already past" { continue }
+        if reason!="" { err.push("quota: reserve override #$i ignored: $reason\n");continue }
+        if !strings(val(entry,"roles")).contains(req.role) { continue }
+        let j=ordered.len()
+        ordered.push(entry)
+        while j>0 && gate_prior(ordered[j],ordered[j-1]) { ordered.swap(j,j-1); j-=1 }
+    }
+    let checked=Map.new<str,str>()
+    for entry in ordered {
+        let item=val(entry,"owner_item").as_u64() ?? 0
+        let event=field(entry,"owner_event")
+        let key="$item/$event"
+        if !checked.contains(key) { checked.insert(key.clone(),owner_check(item,event)) }
+        let why=checked.lookup(key) ?? "missing"
+        if why=="" { return entry.clone() }
+        err.push("quota: reserve override $key ignored: $why\n")
+    }
+    .Null
+}
+fn gate_recheck(verified:std.json.Value,path:str,rules:std.json.Value,t:f64,mut err:str) -> std.json.Value needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Process,std.os.Libc } {
+    if verified.is_null() { return .Null }
+    let all=gate_entries(path,mut err)
+    for i in 0..all.len() {
+        if canonical_json(elem(all,i))==canonical_json(verified) && override_validation(verified,rules,t)=="" { return verified.clone() }
+    }
+    .Null
+}
+fn gate_write(g:Gate,path:str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    replace_private(parent_dir(absolute(path)),path,indent_one(canonical_json(gate_dump(g))))?
+}
+fn ordered_notices(notices:std.json.Value) -> Vec<str> {
+    let order=keys(notices)
+    for i in 0..order.len() {
+        let j=i
+        while j>0 && num(val(val(notices,order[j]),"ts"))<num(val(val(notices,order[j-1]),"ts")) { order.swap(j,j-1);j-=1 }
+    }
+    order
+}
+fn gate_run(c:Cli,req:GateRequest,path:str,rules:std.json.Value,raw:std.json.Value,overrides:str,verified:std.json.Value,mut err:str) -> Reply needs { Codec,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env,std.os.Libc } fails { std.sys.IoError } {
+    let t=gate_now()
+    let old=try { read_json(path)? } catch { Problem { .. }=>std.json.Value.Null }
+    if num(val(old,"schema"))!=2.0 { old=parsed("{}") }
+    let r=gate_read(raw,rules,t,val(old,"devin_meter"),req.failed,req.strict)
+    let g=Gate { r,rules:rules.clone(),cfg:val(rules,"pacing"),now:t,data:old.clone(),events:[],notify:!c.opts.contains("--no-notify"),
+        tasks:gate_expire(val(old,"tasks"),"updated",t),acct:val(old,"accounts"),notices:gate_expire(val(old,"notices"),"ts",t),
+        sets:val(old,"anonymous_sets"),unmeasured:val(old,"unmeasured"),low:yes(val(old,"exhaustion_mode")),day:field(old,"day"),
+        virtual:val(old,"virtual_day").as_i64() ?? 0,latch:val(old,"sweep") }
+    if !g.acct.is_object() { g.acct=parsed("{}") }
+    if !g.sets.is_object() { g.sets=parsed("{}") }
+    if !g.unmeasured.is_object() { g.unmeasured=parsed("{}") }
+    let grant=gate_recheck(verified,overrides,rules,t,mut err)
+    let reply=gate_decide(mut g,req,grant)
+    let dry=c.opts.contains("--dry-run")
+    if !dry { gate_write(g,path)? }
+    let pending=Vec.new<str>()
+    let unknown=Vec.new<str>()
+    for id in ordered_notices(g.notices) {
+        let row=val(g.notices,id)
+        let subject=field(row,"subject")
+        if field(row,"status")=="pending" && g.notify && !dry {
+            set_field(mut row,"status",q("in_flight"))
+            set_field(mut g.notices,id,row.encode())
+            gate_write(g,path)?
+            let outcome=try { send_notice(subject,field(row,"body"),mut err)? }
+                catch { std.sys.IoError { path,.. }=>{ err.push("quota: sender raised (result unknown): $path\n");"unknown" } }
+            let status=if outcome=="delivered" { "delivered" } else if outcome=="unknown" { "unconfirmed" } else { "pending" }
+            let count=(val(row,"attempts").as_u64() ?? 0)+1
+            row=parsed(update_json(row,["status",q(status),"attempts","$count"]))
+            set_field(mut g.notices,id,row.encode())
+            gate_write(g,path)?
+        }
+        if field(row,"status")=="pending" { pending.push(subject.clone()) }
+        if field(row,"status")=="unconfirmed" { unknown.push(subject.clone()) }
+    }
+    let result=reply.decision.clone()
+    if c.opts.contains("--verbose") {
+        let detail=update_json(reply.detail,["events",std.json.encode(g.events),"notify_pending",std.json.encode(pending),"notify_unconfirmed",std.json.encode(unknown)])
+        set_field(mut result,"detail",detail)
+    }
+    let code=0u8
+    if g.notify && !dry && (!pending.is_empty() || !unknown.is_empty()) {
+        code=5
+        if !pending.is_empty() { err.push("quota-gate: notice to bot:BOSS rejected, retried next run: ${std.text.join(pending,", ")}\n") }
+        if !unknown.is_empty() { err.push("quota-gate: notice to bot:BOSS sent but not confirmed (never resent; check bot:BOSS's inbox): ${std.text.join(unknown,", ")}\n") }
+    }
+    Reply { code,out:"${json_line(result)}\n",err:err.clone() }
+}
+fn gate_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Env,std.sys.Fs,std.sys.Clock,std.sys.Process,std.os.Libc } {
+    let required:Vec<str>=["--role","--family","--current","--task"]
+    let c=parse_cli("quota-gate",args,[],["--boundary","--native-only","--no-devin-share","--pin-current","--rate-limited","--weekly-exhausted","--model-error","--dry-run","--no-notify","--verbose"],
+        ["--role","--family","--current","--task","--credential-id","--running-credential","--context-tokens","--usage-file"],required)
+    if c.stop is .Some(r) { return r.clone() }
+    let id=opt(c,"--credential-id")
+    if id!="" && (!c.opts.contains("--weekly-exhausted") || num(parsed(id))<=0.0 || num(parsed(id))>=9007199254740992.0) {
+        return diagnostic("quota-gate",manual("quota-gate").split("\n\n")[0],"--credential-id requires --weekly-exhausted and a positive credential id")
+    }
+    let err=""
+    try {
+        let rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+        let reason=rule_error(rules)
+        if reason!="" { fail Problem { message:reason } }
+        let raw=try { read_usage(opt(c,"--usage-file"))? } catch { Problem { message }=>return Reply { code:3,err:"quota-gate: $message\n" } }
+        let req=gate_request(c,rules)?
+        if accounts(raw,val(rules,"pools")).is_empty() { return Reply { code:3,err:"quota-gate: omp usage reported no known pool\n" } }
+        let path=setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json")
+        let dir=parent_dir(absolute(path))
+        let overrides=setting("RESERVE_OVERRIDES","$dir/reserve-overrides.json")
+        let verified=gate_grant(req,rules,gate_now(),overrides,mut err)
+        if c.opts.contains("--dry-run") { return gate_run(c,req,path,rules,raw,overrides,verified,mut err)? }
+        let mask=Codec.mask(63)
+        try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { kind,path }=>{ let _=Codec.mask(mask);fail std.sys.IoError { kind,path } } }
+        let _=Codec.mask(mask)
+        let fd=std.sys.Fs.open_mode_os(std.path.OsPath.from_str("$path.lock"),.Append,438)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.lock(fd,.Exclusive)?
+        gate_run(c,req,path,rules,raw,overrides,verified,mut err)?
+    } catch {
+        Problem { message }=>Reply { code:2,err:"quota-gate: $message\n" },
+        std.sys.IoError { path,kind }=>{
+            let why=match kind { .Exists=>"[Errno 17] File exists",.NotDir=>"[Errno 20] Not a directory",.Denied=>"[Errno 13] Permission denied",.NotPermitted=>"[Errno 1] Operation not permitted",.IsDir=>"[Errno 21] Is a directory",_=>"cannot access state" }
+            Reply { code:2,err:"${err}quota-gate: $why: ${repr(path)}\n" }
+        }
+    }
+}
