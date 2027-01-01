@@ -1,0 +1,14 @@
+9b6839aa41534c44016b5809f8285926dfb23ec03137f6515a01c200169051b1  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/actions.py
+db98f0df44c6daac55290dd5990f0f545ce506aaf5b0fc93104a51a49b3a2aff  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/body.py
+098198cecc9c760db479d782d4d03a1cdd63c2a657d8211f40afef106881cb63  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_polar/conditions.py
+7c2d154043a623aa7f2aed0ed7590e0a9328a1d25c34550586d99608aaed555e  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_7d1e583e/extra.py
+64448f5f6e7a4971bbe59b5fc50d499a63841c2d94ee1a8dc90535926ab0ee02  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_7d1e583e/paraphrase.py
+61eb59fbe74ebf42f865a07ad9854f6a438e8f4ad029908f7b0b9f4c10256e26  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/typed.py
+ca13d9c26bf5c7f60d2d307d96cd82e6cdd59f2e04da766c1329914d547eb9c6  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/novel.py
+e210645eb26ebc27a67f4f14ea9fd3958a7a266b3157fcc9dba78b048ad143ec  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/fresh.py
+062a29aaf3c1212d56bd02b0627912bd07914e6db6926f722d4ba71f83cc3ac8  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/public_direct.py
+03bd9149e50656d4365070ebe0e0ad7fb30463b79013b0bb2c2e982a8cfceb90  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/formats.py
+0eb1e355c075bca4609989fe27ed99107ea5b1a10f22a29d6e153f014e2122dd  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/probes.py
+bdb320061a4ad1b878267904213f267e2bf902e5afec52047cd742b636ff4c79  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_d042535f/public-only.json
+8c9cad63b3416512c209487a67ac5b8af0c25263ff819b6190e174282ca01642  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7/public-fresh.json
+8ceeaca246a457e73d83dff681569b6479724f69d57bbe16569c43edc3ebbb82  /Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_a5555c2b/pack_blind.py

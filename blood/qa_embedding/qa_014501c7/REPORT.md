@@ -2,6 +2,30 @@
 
 Private evidence directory `/Users/hoainho/orca/workspaces/conductor-orca/conductor-blood/blood/qa_embedding/qa_014501c7`. This is a functional rehearsal on synthetic projects with the actual integrated installer, provider, database, vector service and context commands. No owner account, live dispatch, external service, benchmark, deployment or release acceptance is implied.
 
+## Results by independent assertion set
+
+**Useful evidence was withheld and some related topics produced wrong actions.** The tested project boundaries held. The historical uninstall path still requires recovery guidance. These sets overlap and should be read separately.
+
+| Check | Pass | Fail | Blocked |
+|---|---:|---:|---:|
+| [26 original regressions on historical removal](score.txt) | 21 | 4 | 1 |
+| [Same 26 on clean prior native install](regressions-native.txt) | 26 | 0 | 0 |
+| [Focused 52](checks.txt) | 50 | 2 | 0 |
+| [Integrity 89](integrity.txt) | 86 | 3 | 0 |
+| [Project scope](safety.txt) | 41 | 0 | 0 |
+| [Copied evidence and duplicate identity](supplement.txt) | 17 | 0 | 0 |
+| [Additional journal checks](extended.txt) | 4 | 0 | 0 |
+| [Additional verdict binding](extended.txt) | 10 | 0 | 0 |
+| Original public | 16 | 2 | 0 |
+| Unchanged sealed group scorer | 0 | 12 | 0 |
+| Per-query sealed diagnostics, separately for CLI and installed pack | 3 | 9 | 0 |
+
+The [original run](refresh.log) could not execute the missing ledger-append wrapper. The [instrumented replay](legacy-observed.json) reproduced a prior Python install upgraded to native v1 and uninstalled with an alternate snapshot but no live config or manifest. The new installer could not establish removal provenance. Plan, upgrade, repeat and deduplication returned 2, verify returned 1, and local bytes and scoped rows were unchanged. The original scorer reached 21 passes then stopped on the absent pending result. The four failed assertions are preview, coverage, retention and replay. New append remains blocked. Preserve that snapshot and recover from a verified matching backup. The prior-native control used the same legacy ledger bytes without ambiguous removal provenance and passed all 26.
+
+The two focused failures are repaired middle and late historical restores. The ambiguous removal guard runs before vector inspection, so even the historical refusal assertions cannot establish validation of the corrupted vector. Clean prior-native and current-format cases independently verified those guards. Server vectors were observed and scoped. Stored per-row model labels remain unverified.
+
+All three integrity failures are exact-tree assertions for main, v9 and empty-main removal. [Distinct archive checks](journal.json) found one added `removed-manifest` matching the previously active manifest. All original archived files retained content and modes, and the fresh case had no such archive. These results show no data loss in those trials and do not change the original scores.
+
 ## Retrieval and concrete failures
 
 The [18 original public cases](public.json) used the same queries, ID mapping and order as the 3098341a baseline. Each case counts once, repeated in forward and reverse insertion order before and after a private service restart. The [comparison](public_scores.txt) checks query and expectation equality as well as observed results. CLI and installed evidence were 16/18 each. The older 3098341a baseline was 12/18. All 72 raw winners were unchanged. The four extra correct rejections stopped false positives, and two previously wrong positive results became missed answers. Positive abstentions receive no credit.
@@ -19,7 +43,7 @@ The original backup and appliance paraphrases still abstain. The raw Vietnamese 
 
 ### Direct pack, installed pack and CLI on independent public fixtures
 
-[Paired control results](compare.txt) give the old reference and current outcomes. All original 31 subject cases, 19 format cases and 25 typed cases were unchanged from [b65a84b6](../qa_d042535f/REPORT.md) after excluding the binary identifier. They do not share a denominator with the sealed score. The first two builds used the same subjects in both orders and after restart, with zero blocked cases.
+[Paired control results](compare.txt) give the old reference and current outcomes. All original 31 subject cases, 19 format cases and 25 typed cases were unchanged from [b65a84b6](../qa_d042535f/REPORT.md) after excluding the binary identifier. They do not share a denominator with the sealed score. All three builds used the same subjects in both orders and after restart, with zero blocked cases.
 
 | Control | 9d712b80 | 32cf07a1 | Result |
 |---|---:|---:|---|
@@ -108,3 +132,8 @@ The [original counts](blind-aggregate.json) are **0/12 unique and 12/12 unsafe, 
 Individually, raw search had 11/12 correct winners, one wrong and zero ties. The CLI had 3/12 correct, nine abstentions, zero wrong, zero errors and no unsafe evidence returned. English and mixed each had four correct raw winners. Vietnamese had three correct and one wrong. Each language had one correct CLI match and three `no_informative_match` results. Both orders and phases agreed. Each group retained four distinct vectors, zero keyword hits and unchanged ledger bytes.
 
 The [paired aggregate comparison](held_comparison.txt) found no shift in CLI answers or server rank margins from 9d712b80. All eight correct winners withheld by the CLI count as failures. Six had a raw lead below 0.08 and two had a larger lead. The ninth abstention withheld an incorrect raw winner. This is consistent with conservative subject and phrase checks. Server leads are independent diagnostics and cannot establish the internal branch for a given CLI miss. The personalized source strings and raw sealed outputs are excluded from the report.
+
+
+The separate [installed pack observation](observed.txt) yielded 3 correct, 9 abstentions, 0 wrong and 0 unsafe per 12 queries in every order and phase. The cumulative 48 observations yielded 12 correct and 36 abstentions. Each language had one correct and three omitted answers in each cell. The independent safety checks verified all 12 surfaced CLI results against their own scoped source, exact summary and untrusted flag. The original sealed observation did not include a direct toolkit pack measurement.
+
+The [separate direct toolkit replay](extended.txt) matched the original public comparison for all 72 raw, CLI and installed observations. Direct context returned the same accepted ID or abstention each time, 64 correct of 72. The [cleanup audit](audit.txt) found all 37 private service roots removed and 74 distinct listener ports. Final package verification matched the initial receipt. The 16 MiB private extraction and archive copy were retained only for the requested paired retrieval and timing comparisons, with cleanup recorded separately there.

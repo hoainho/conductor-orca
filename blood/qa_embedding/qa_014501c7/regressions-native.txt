@@ -1,0 +1,27 @@
+PASS tie 1 CLI collision
+PASS tie 1 pack collision
+PASS tie 2 CLI intended ID
+PASS tie 2 pack expected evidence
+PASS negation 1 CLI intended ID
+PASS negation 1 pack expected evidence
+PASS negation 2 CLI intended ID
+PASS negation 2 pack expected evidence
+PASS mixed 1 CLI intended ID
+PASS mixed 1 pack expected evidence
+PASS mixed 2 CLI intended ID
+PASS mixed 2 pack expected evidence
+PASS late 1 CLI intended ID
+PASS late 1 pack expected evidence
+PASS short 1 CLI intended ID
+PASS short 1 pack expected evidence
+PASS short 2 CLI intended ID
+PASS short 2 pack expected evidence
+PASS missing_provider
+PASS wrong_provider
+PASS correct provider restored
+PASS refresh preview
+PASS refresh coverage
+PASS refresh identity and retention
+PASS repeat and replay
+PASS distinct new append
+26/26 passed

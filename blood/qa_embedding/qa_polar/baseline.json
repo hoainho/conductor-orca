@@ -1,0 +1,270 @@
+{
+  "public_direct": {
+    "raw": {
+      "hit": 11,
+      "wrong": 2,
+      "candidate": 5,
+      "pass_count": 11,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 11,
+      "miss": 2,
+      "reject": 5,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 11,
+      "miss": 2,
+      "reject": 5,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 11,
+      "miss": 2,
+      "reject": 5,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "exclusion7": {
+    "raw": {
+      "hit": 7,
+      "pass_count": 7,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 7,
+      "pass_count": 7,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 7,
+      "pass_count": 7,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 7,
+      "pass_count": 7,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "fresh": {
+    "raw": {
+      "hit": 5,
+      "candidate": 6,
+      "wrong": 1,
+      "pass_count": 5,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "miss": 3,
+      "hit": 3,
+      "reject": 5,
+      "false": 1,
+      "pass_count": 8,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "miss": 3,
+      "hit": 3,
+      "reject": 5,
+      "false": 1,
+      "pass_count": 8,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "miss": 3,
+      "hit": 3,
+      "reject": 5,
+      "false": 1,
+      "pass_count": 8,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "novel": {
+    "raw": {
+      "hit": 13,
+      "candidate": 17,
+      "wrong": 1,
+      "pass_count": 13,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 11,
+      "false": 1,
+      "reject": 16,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 27,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 11,
+      "false": 1,
+      "reject": 16,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 27,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 11,
+      "false": 1,
+      "reject": 16,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 27,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "public17": {
+    "raw": {
+      "hit": 7,
+      "candidate": 9,
+      "wrong": 1,
+      "pass_count": 7,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 5,
+      "false": 1,
+      "reject": 8,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 13,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 5,
+      "false": 1,
+      "reject": 8,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 13,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 5,
+      "false": 1,
+      "reject": 8,
+      "miss": 2,
+      "wrong": 1,
+      "pass_count": 13,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "negative17": {
+    "raw": {
+      "candidate": 17,
+      "pass_count": 0,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "false": 1,
+      "reject": 16,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "false": 1,
+      "reject": 16,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "false": 1,
+      "reject": 16,
+      "pass_count": 16,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "typed": {
+    "raw": {
+      "hit": 13,
+      "candidate": 11,
+      "wrong": 1,
+      "pass_count": 13,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 14,
+      "reject": 11,
+      "pass_count": 25,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 14,
+      "reject": 11,
+      "pass_count": 25,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 14,
+      "reject": 11,
+      "pass_count": 25,
+      "gains": 0,
+      "losses": 0
+    }
+  },
+  "formats": {
+    "raw": {
+      "hit": 11,
+      "candidate": 8,
+      "pass_count": 11,
+      "gains": 0,
+      "losses": 0
+    },
+    "cli": {
+      "hit": 11,
+      "reject": 4,
+      "false": 4,
+      "pass_count": 15,
+      "gains": 0,
+      "losses": 0
+    },
+    "direct": {
+      "hit": 11,
+      "reject": 8,
+      "pass_count": 19,
+      "gains": 0,
+      "losses": 0
+    },
+    "pack": {
+      "hit": 11,
+      "reject": 8,
+      "pass_count": 19,
+      "gains": 0,
+      "losses": 0
+    }
+  }
+}

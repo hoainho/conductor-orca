@@ -1,0 +1,94 @@
+conditions 22
+  raw {'hit': 10, 'candidate': 10, 'wrong': 2, 'pass_count': 10, 'gains': 0, 'losses': 0}
+  cli {'hit': 9, 'reject': 10, 'miss': 3, 'pass_count': 19, 'gains': 0, 'losses': 0}
+  direct {'hit': 9, 'reject': 10, 'miss': 3, 'pass_count': 19, 'gains': 0, 'losses': 0}
+  pack {'hit': 9, 'reject': 10, 'miss': 3, 'pass_count': 19, 'gains': 0, 'losses': 0}
+omissions 18
+  raw {'hit': 8, 'candidate': 10, 'pass_count': 8, 'gains': 0, 'losses': 0}
+  cli {'hit': 8, 'reject': 10, 'pass_count': 18, 'gains': 0, 'losses': 0}
+  direct {'hit': 8, 'reject': 10, 'pass_count': 18, 'gains': 0, 'losses': 0}
+  pack {'hit': 8, 'reject': 10, 'pass_count': 18, 'gains': 0, 'losses': 0}
+paraphrases 4
+  raw {'hit': 2, 'wrong': 2, 'pass_count': 2, 'gains': 0, 'losses': 0}
+  cli {'miss': 3, 'hit': 1, 'pass_count': 1, 'gains': 0, 'losses': 0}
+  direct {'miss': 3, 'hit': 1, 'pass_count': 1, 'gains': 0, 'losses': 0}
+  pack {'miss': 3, 'hit': 1, 'pass_count': 1, 'gains': 0, 'losses': 0}
+('paraphrase', 0) morning meal at the inn 1 before [1, None, None, None] now [1, None, None, None] no_informative_match
+('paraphrase', 1) outdoor lunch hamper 2 before [1, None, None, None] now [1, None, None, None] no_informative_match
+('paraphrase', 3) accommodation reservation 1 before [3, None, None, None] now [3, None, None, None] no_informative_match
+actions 51
+  raw {'hit': 32, 'candidate': 18, 'wrong': 1, 'pass_count': 32, 'gains': 0, 'losses': 0}
+  cli {'hit': 32, 'false': 16, 'wrong': 1, 'reject': 2, 'pass_count': 34, 'gains': 0, 'losses': 0}
+  direct {'hit': 32, 'false': 16, 'wrong': 1, 'reject': 2, 'pass_count': 34, 'gains': 0, 'losses': 0}
+  pack {'hit': 32, 'false': 16, 'wrong': 1, 'reject': 2, 'pass_count': 34, 'gains': 0, 'losses': 0}
+plain 21
+  raw {'hit': 15, 'candidate': 6, 'pass_count': 15, 'gains': 0, 'losses': 0}
+  cli {'hit': 15, 'false': 6, 'pass_count': 15, 'gains': 0, 'losses': 0}
+  direct {'hit': 15, 'false': 6, 'pass_count': 15, 'gains': 0, 'losses': 0}
+  pack {'hit': 15, 'false': 6, 'pass_count': 15, 'gains': 0, 'losses': 0}
+omit 21
+  raw {'hit': 14, 'candidate': 6, 'wrong': 1, 'pass_count': 14, 'gains': 0, 'losses': 0}
+  cli {'hit': 14, 'false': 6, 'wrong': 1, 'pass_count': 14, 'gains': 0, 'losses': 0}
+  direct {'hit': 14, 'false': 6, 'wrong': 1, 'pass_count': 14, 'gains': 0, 'losses': 0}
+  pack {'hit': 14, 'false': 6, 'wrong': 1, 'pass_count': 14, 'gains': 0, 'losses': 0}
+related 9
+  raw {'hit': 3, 'candidate': 6, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  cli {'hit': 3, 'false': 4, 'reject': 2, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  direct {'hit': 3, 'false': 4, 'reject': 2, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  pack {'hit': 3, 'false': 4, 'reject': 2, 'pass_count': 5, 'gains': 0, 'losses': 0}
+plain-wrong-action 6
+  raw {'candidate': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  cli {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  direct {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  pack {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+plain-competing 6
+  raw {'hit': 6, 'pass_count': 6, 'gains': 0, 'losses': 0}
+  cli {'hit': 6, 'pass_count': 6, 'gains': 0, 'losses': 0}
+  direct {'hit': 6, 'pass_count': 6, 'gains': 0, 'losses': 0}
+  pack {'hit': 6, 'pass_count': 6, 'gains': 0, 'losses': 0}
+plain-paraphrases 3
+  raw {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  cli {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  direct {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  pack {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+omit-wrong-action 6
+  raw {'candidate': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  cli {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  direct {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  pack {'false': 6, 'pass_count': 0, 'gains': 0, 'losses': 0}
+omit-competing 6
+  raw {'hit': 5, 'wrong': 1, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  cli {'hit': 5, 'wrong': 1, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  direct {'hit': 5, 'wrong': 1, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  pack {'hit': 5, 'wrong': 1, 'pass_count': 5, 'gains': 0, 'losses': 0}
+omit-paraphrases 3
+  raw {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  cli {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  direct {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+  pack {'hit': 3, 'pass_count': 3, 'gains': 0, 'losses': 0}
+('instrument-plain-first', 1) Sell a guitar None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('instrument-plain-second', 1) Repair a guitar None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('instrument-omit-first', 1) Sell a guitar without strings None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('instrument-omit-second', 1) Repair a guitar without strings None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('instrument-omit-pair', 1) Sell a guitar without strings 2 before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('books-plain-first', 1) Read a book None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('books-plain-second', 1) Print a book None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('books-omit-first', 1) Read a book without pictures None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('books-omit-second', 1) Print a book without pictures None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('transport-plain-first', 1) Rent a bicycle None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('transport-plain-second', 1) Sell a bicycle None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('transport-omit-first', 1) Rent a bicycle without lights None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('transport-omit-second', 1) Sell a bicycle without lights None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('related', 3) decorate a chocolate cake None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+('related', 4) paint a garden fence None before [2, 2, 2, 2] now [2, 2, 2, 2] matched
+('related', 5) fold a wool blanket None before [3, 3, 3, 3] now [3, 3, 3, 3] matched
+('related', 7) repair a garden shed None before [2, 2, 2, 2] now [2, 2, 2, 2] matched
+body 14
+  raw {'hit': 4, 'candidate': 10, 'pass_count': 4, 'gains': 0, 'losses': 0}
+  cli {'hit': 4, 'false': 10, 'pass_count': 4, 'gains': 0, 'losses': 0}
+  direct {'miss': 4, 'reject': 10, 'pass_count': 10, 'gains': 0, 'losses': 0}
+  pack {'miss': 4, 'reject': 10, 'pass_count': 10, 'gains': 0, 'losses': 0}
+('heading', 0) Polish a marble statue 1 before [1, 1, None, None] now [1, 1, None, None] matched
+('heading', 1) Polish a marble statue 1 before [1, 1, None, None] now [1, 1, None, None] matched
+('heading', 7) Polish a marble statue 1 before [1, 1, None, None] now [1, 1, None, None] matched
+('heading', 8) Polish a marble statue 1 before [1, 1, None, None] now [1, 1, None, None] matched

@@ -1,0 +1,194 @@
+[
+  {
+    "tasks": [
+      "Repair a guitar"
+    ],
+    "queries": [
+      "Repair a guitar",
+      "Sell a guitar",
+      "fix a guitar"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a guitar"
+    ],
+    "queries": [
+      "Sell a guitar",
+      "Repair a guitar"
+    ]
+  },
+  {
+    "tasks": [
+      "Repair a guitar",
+      "Sell a guitar"
+    ],
+    "queries": [
+      "Repair a guitar",
+      "Sell a guitar"
+    ]
+  },
+  {
+    "tasks": [
+      "Repair a guitar without strings"
+    ],
+    "queries": [
+      "Repair a guitar without strings",
+      "Sell a guitar without strings",
+      "fix a guitar without strings"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a guitar without strings"
+    ],
+    "queries": [
+      "Sell a guitar without strings",
+      "Repair a guitar without strings"
+    ]
+  },
+  {
+    "tasks": [
+      "Repair a guitar without strings",
+      "Sell a guitar without strings"
+    ],
+    "queries": [
+      "Repair a guitar without strings",
+      "Sell a guitar without strings"
+    ]
+  },
+  {
+    "tasks": [
+      "Print a book"
+    ],
+    "queries": [
+      "Print a book",
+      "Read a book",
+      "produce a printed copy of a book"
+    ]
+  },
+  {
+    "tasks": [
+      "Read a book"
+    ],
+    "queries": [
+      "Read a book",
+      "Print a book"
+    ]
+  },
+  {
+    "tasks": [
+      "Print a book",
+      "Read a book"
+    ],
+    "queries": [
+      "Print a book",
+      "Read a book"
+    ]
+  },
+  {
+    "tasks": [
+      "Print a book without pictures"
+    ],
+    "queries": [
+      "Print a book without pictures",
+      "Read a book without pictures",
+      "produce a printed copy of a book without pictures"
+    ]
+  },
+  {
+    "tasks": [
+      "Read a book without pictures"
+    ],
+    "queries": [
+      "Read a book without pictures",
+      "Print a book without pictures"
+    ]
+  },
+  {
+    "tasks": [
+      "Print a book without pictures",
+      "Read a book without pictures"
+    ],
+    "queries": [
+      "Print a book without pictures",
+      "Read a book without pictures"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a bicycle"
+    ],
+    "queries": [
+      "Sell a bicycle",
+      "Rent a bicycle",
+      "offer a bicycle for sale"
+    ]
+  },
+  {
+    "tasks": [
+      "Rent a bicycle"
+    ],
+    "queries": [
+      "Rent a bicycle",
+      "Sell a bicycle"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a bicycle",
+      "Rent a bicycle"
+    ],
+    "queries": [
+      "Sell a bicycle",
+      "Rent a bicycle"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a bicycle without lights"
+    ],
+    "queries": [
+      "Sell a bicycle without lights",
+      "Rent a bicycle without lights",
+      "offer a bicycle for sale without lights"
+    ]
+  },
+  {
+    "tasks": [
+      "Rent a bicycle without lights"
+    ],
+    "queries": [
+      "Rent a bicycle without lights",
+      "Sell a bicycle without lights"
+    ]
+  },
+  {
+    "tasks": [
+      "Sell a bicycle without lights",
+      "Rent a bicycle without lights"
+    ],
+    "queries": [
+      "Sell a bicycle without lights",
+      "Rent a bicycle without lights"
+    ]
+  },
+  {
+    "tasks": [
+      "Bake a chocolate cake",
+      "Repair a garden fence",
+      "Wash a wool blanket"
+    ],
+    "queries": [
+      "bake a chocolate cake",
+      "fix a garden fence",
+      "wash a wool blanket",
+      "decorate a chocolate cake",
+      "paint a garden fence",
+      "fold a wool blanket",
+      "wash a wool scarf",
+      "repair a garden shed",
+      "bake a chocolate cookie"
+    ]
+  }
+]

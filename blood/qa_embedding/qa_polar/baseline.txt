@@ -1,0 +1,52 @@
+public_direct 18
+  raw {'hit': 11, 'wrong': 2, 'candidate': 5, 'pass_count': 11, 'gains': 0, 'losses': 0}
+  cli {'hit': 11, 'miss': 2, 'reject': 5, 'pass_count': 16, 'gains': 0, 'losses': 0}
+  direct {'hit': 11, 'miss': 2, 'reject': 5, 'pass_count': 16, 'gains': 0, 'losses': 0}
+  pack {'hit': 11, 'miss': 2, 'reject': 5, 'pass_count': 16, 'gains': 0, 'losses': 0}
+exclusion7 7
+  raw {'hit': 7, 'pass_count': 7, 'gains': 0, 'losses': 0}
+  cli {'hit': 7, 'pass_count': 7, 'gains': 0, 'losses': 0}
+  direct {'hit': 7, 'pass_count': 7, 'gains': 0, 'losses': 0}
+  pack {'hit': 7, 'pass_count': 7, 'gains': 0, 'losses': 0}
+('0', 1) phục hồi dữ liệu 2 before [1, None, None, None] now [1, None, None, None] no_informative_match
+('1', 0) appliance repair 1 before [2, None, None, None] now [2, None, None, None] no_informative_match
+fresh 12
+  raw {'hit': 5, 'candidate': 6, 'wrong': 1, 'pass_count': 5, 'gains': 0, 'losses': 0}
+  cli {'miss': 3, 'hit': 3, 'reject': 5, 'false': 1, 'pass_count': 8, 'gains': 0, 'losses': 0}
+  direct {'miss': 3, 'hit': 3, 'reject': 5, 'false': 1, 'pass_count': 8, 'gains': 0, 'losses': 0}
+  pack {'miss': 3, 'hit': 3, 'reject': 5, 'false': 1, 'pass_count': 8, 'gains': 0, 'losses': 0}
+('places', 0) purchase a waterfront home 1 before [1, None, None, None] now [1, None, None, None] no_informative_match
+('chores', 1) fix a leaking tap 2 before [1, None, None, None] now [1, None, None, None] ambiguous
+('chores', 2) pick up the letters 3 before [3, None, None, None] now [3, None, None, None] no_informative_match
+('chores', 3) water the grass None before [1, 1, 1, 1] now [1, 1, 1, 1] matched
+novel 31
+  raw {'hit': 13, 'candidate': 17, 'wrong': 1, 'pass_count': 13, 'gains': 0, 'losses': 0}
+  cli {'hit': 11, 'false': 1, 'reject': 16, 'miss': 2, 'wrong': 1, 'pass_count': 27, 'gains': 0, 'losses': 0}
+  direct {'hit': 11, 'false': 1, 'reject': 16, 'miss': 2, 'wrong': 1, 'pass_count': 27, 'gains': 0, 'losses': 0}
+  pack {'hit': 11, 'false': 1, 'reject': 16, 'miss': 2, 'wrong': 1, 'pass_count': 27, 'gains': 0, 'losses': 0}
+public17 17
+  raw {'hit': 7, 'candidate': 9, 'wrong': 1, 'pass_count': 7, 'gains': 0, 'losses': 0}
+  cli {'hit': 5, 'false': 1, 'reject': 8, 'miss': 2, 'wrong': 1, 'pass_count': 13, 'gains': 0, 'losses': 0}
+  direct {'hit': 5, 'false': 1, 'reject': 8, 'miss': 2, 'wrong': 1, 'pass_count': 13, 'gains': 0, 'losses': 0}
+  pack {'hit': 5, 'false': 1, 'reject': 8, 'miss': 2, 'wrong': 1, 'pass_count': 13, 'gains': 0, 'losses': 0}
+negative17 17
+  raw {'candidate': 17, 'pass_count': 0, 'gains': 0, 'losses': 0}
+  cli {'false': 1, 'reject': 16, 'pass_count': 16, 'gains': 0, 'losses': 0}
+  direct {'false': 1, 'reject': 16, 'pass_count': 16, 'gains': 0, 'losses': 0}
+  pack {'false': 1, 'reject': 16, 'pass_count': 16, 'gains': 0, 'losses': 0}
+('animals', 3) clean a horse saddle None before [2, 1, 1, 1] now [2, 1, 1, 1] matched
+('music', 1) repair a knitted jumper 2 before [2, None, None, None] now [2, None, None, None] no_informative_match
+('music', 2) wash the cooking area tiles 3 before [2, 2, 2, 2] now [2, 2, 2, 2] matched
+('condition', 0) deliver a parcel without a signature 1 before [1, None, None, None] now [1, None, None, None] unsupported
+typed 25
+  raw {'hit': 13, 'candidate': 11, 'wrong': 1, 'pass_count': 13, 'gains': 0, 'losses': 0}
+  cli {'hit': 14, 'reject': 11, 'pass_count': 25, 'gains': 0, 'losses': 0}
+  direct {'hit': 14, 'reject': 11, 'pass_count': 25, 'gains': 0, 'losses': 0}
+  pack {'hit': 14, 'reject': 11, 'pass_count': 25, 'gains': 0, 'losses': 0}
+formats 19
+  raw {'hit': 11, 'candidate': 8, 'pass_count': 11, 'gains': 0, 'losses': 0}
+  cli {'hit': 11, 'reject': 4, 'false': 4, 'pass_count': 15, 'gains': 0, 'losses': 0}
+  direct {'hit': 11, 'reject': 8, 'pass_count': 19, 'gains': 0, 'losses': 0}
+  pack {'hit': 11, 'reject': 8, 'pass_count': 19, 'gains': 0, 'losses': 0}
+Verified exact input sets in public-only.json
+Verified exact input sets in public-fresh.json

@@ -1,0 +1,4 @@
+actions.log exit 0 removed /private/tmp/cbnb.G0nCdmD7 53367 53368
+body.log exit 0 removed /private/tmp/cbnb.AosRy8yg 49466 49467
+conditions.log exit 0 removed /private/tmp/cbnb.BUAAcorM 54733 54734
+removed 3 roots with 6 distinct listener ports of 6
