@@ -182,13 +182,26 @@ def interrupted_main(t, faults, before_write):
 
     append(83)
     initial = tree(mark / 'bin'), tree(mark / 'state')
+    receipt = mark / '.blood-sources'
+    index = mark / '.blood-index'
+    pending = index / '.initial-main'
+    t.action('install', '--upgrade-from', main, online=True, code=2,
+             deny=f'(deny file-write-create (literal "{receipt}"))')
+    assert pending.exists() and not receipt.exists() and not (mark / '.blood-v1').exists()
+    assert (tree(mark / 'bin'), tree(mark / 'state')) == initial
+    saved = pending.read_bytes()
+    pending.write_bytes(saved + b'bad')
+    damaged = tree(mark)
+    for op in ('plan', 'install'):
+        assert t.action(op, '--upgrade-from', main, online=True, code=2)['verdict'] == 'refused'
+        assert tree(mark) == damaged
+    pending.write_bytes(saved)
     faults.add('write' if before_write else 'confirmation')
     try:
         t.action('install', '--upgrade-from', main, online=True, code=3)
     finally:
         faults.clear()
-    receipt = mark / '.blood-sources'
-    index = mark / '.blood-index'
+    assert not pending.exists()
     assert receipt.read_bytes().endswith(b'\n') and len(receipt.read_bytes().split(b'\n')) == 4
     assert not list(index.glob('.covered-*'))
     assert len(list(index.glob('?' * 64))) == int(not before_write)

@@ -328,6 +328,10 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str,prepare_origi
             defer std.os.DirFd.close_quiet(move dir)
             let cfg=parse_json(upgrade_file(dir,"service",384)?)?
             upgrade_check(field(cfg,"workspace")==ws && num(val(cfg,"schema_version"))==1.0,"wrong project for local index")?
+            if sweep_present(dir,".initial-main")? {
+                upgrade_check((dry || prepare_origin) && sweep_names(dir)?.len()==2 &&
+                    !sweep_present(m,".blood-sources")? && upgrade_file(dir,".initial-main",384)?==source_seal(ws,[]),source_warning())?
+            }
             proof=source_receipt(m,dir,ws,model,work)?
             port=field(cfg,"port")
             upgrade_check(requested=="" || requested==port,"conflicting NanoBrain service port")?
@@ -364,6 +368,9 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str,prepare_origi
         let d=sweep_private_dir(base,temp)?
         defer std.os.DirFd.close_quiet(move d)
         upgrade_put(d,"service",object(["workspace",q(ws),"port",q(port),"schema_version","1"]),384)?
+        // Publish service and its pending empty receipt together. Failure
+        // of the cross-directory rename leaves positive evidence for retry.
+        if prepare_origin { upgrade_put(d,".initial-main",source_seal(ws,[]),384)? }
         sweep_move(base,temp,base,".blood-index")?
     }
     let d=sweep_private_dir(base,".blood-index")?
@@ -372,8 +379,9 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str,prepare_origi
     // before the rollback alternate or any event checkpoint can appear.
     // Never synthesize an empty receipt over an existing workspace.
     if prepare_origin {
-        upgrade_check(!known && !dry && !sweep_present(base,".blood-sources")?,source_warning())?
-        source_publish(base,d,ws,SourceProof { next:source_seal(ws,[]) })?
+        upgrade_check(!dry && !sweep_present(base,".blood-sources")? && sweep_names(d)?.len()==2 &&
+            upgrade_file(d,".initial-main",384)?==source_seal(ws,[]),source_warning())?
+        sweep_move(d,".initial-main",base,".blood-sources")?
         return "null"
     }
     if !known { proof=source_receipt(base,d,ws,model,work)? }
