@@ -1,4 +1,4 @@
-"""Assemble a standalone candidate with untouched v9 modules for reference tests only."""
+"""Stage a clean main-based checkout with compiled commands and portable rules."""
 from pathlib import Path
 import os
 import tempfile
@@ -8,7 +8,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
-from standalone_build import ROOT, COMMANDS, BASE
+from standalone_build import ROOT, COMMANDS
 
 # Explicit Python invocations (including existing installer runpy consumers)
 # execute exactly the same program. No fallback to an older implementation.
@@ -35,14 +35,28 @@ def install_guide(candidate):
 
 
 def assemble(work):
-    if not (ROOT/".scratch/blood.tar.gz").is_file():
-        sys.exit("Stage the verified archive before this offline build")
-    stage=Path(tempfile.mkdtemp(prefix="candidate-",dir=ROOT/".scratch"))
+    if not (work/"bin"/COMMANDS[0]).is_file():
+        sys.exit("Supply the standalone build directory")
+    scratch=ROOT/".scratch"
+    if scratch.is_symlink() or not scratch.is_dir():
+        sys.exit("Missing or unsafe build directory")
+    stage=Path(tempfile.mkdtemp(prefix="candidate-",dir=scratch))
     candidate=stage/"toolkit"
     env=dict(HOME=str(stage),TMPDIR=str(stage),PATH="/usr/bin:/bin:/usr/sbin:/sbin",
              GIT_CONFIG_GLOBAL="/dev/null",GIT_CONFIG_NOSYSTEM="1",GIT_ALLOW_PROTOCOL="file")
     subprocess.run(["git","clone","--no-local","--no-checkout","--single-branch","-q",ROOT,candidate],check=True,env=env)
-    subprocess.run(["git","checkout","--detach","-q",BASE],cwd=candidate,check=True,env=env)
+    subprocess.run(["git","checkout","--detach","-q","HEAD"],cwd=candidate,check=True,env=env)
+    # Only a new, private staging clone is modified. A checkout carrying
+    # operator policy is never packaged into another user's toolkit.
+    for rel in ("config/routing-rules.json","config/retention.json","config/protected-worktrees.txt",
+                "ops/observability/omp-telemetry-on.yml"):
+        target=candidate/rel
+        target.parent.mkdir(parents=True,exist_ok=True)
+        source=HERE/"portable"/rel
+        if target.exists() and source.read_bytes()!=target.read_bytes():
+            sys.exit("Refusing to package nonportable policy. Use the clean main integration checkout.")
+        if not target.exists():shutil.copyfile(source,target)
+    (candidate/"hooks/claude-code").mkdir(parents=True,exist_ok=True)
     (candidate/"native-bin").mkdir()
     (candidate/"libexec").mkdir()
     for name in COMMANDS:
@@ -54,6 +68,7 @@ def assemble(work):
     os.link(candidate/"native-bin"/COMMANDS[0],candidate/"hooks/claude-code/conductor-guard")
     for name in COMMANDS:
         (candidate/"bin"/name).write_text(LAUNCH)
+        (candidate/"bin"/name).chmod(0o755)
     os.link(candidate/"native-bin"/COMMANDS[0],candidate/"conductor_orca/launch")
     os.link(candidate/"native-bin"/COMMANDS[0],candidate/"libexec/conductor-memory")
     # Explicit v9 Python installer tests must use the same wrapper template.

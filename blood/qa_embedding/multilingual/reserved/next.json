@@ -1,0 +1,21 @@
+{
+  "order": [73, 26, 81, 49],
+  "en": {
+    "26": ["An astronomer focused a telescope on distant galaxies.", "Observing stars in space"],
+    "49": ["A tailor shortened the sleeves of a wool jacket.", "Clothing alterations"],
+    "73": ["The orchestra rehearsed a symphony under its conductor.", "Classical music performance"],
+    "81": ["An artisan shaped wet clay before firing it in a kiln.", "Making ceramic pots"]
+  },
+  "vi": {
+    "26": ["Nhà thiên văn dùng kính viễn vọng để quan sát các dải ngân hà.", "Ngắm sao trên trời"],
+    "49": ["Người thợ may cắt ngắn tay áo khoác len.", "Chỉnh sửa trang phục"],
+    "73": ["Nhạc trưởng chỉ huy dàn giao hưởng tập luyện.", "Biểu diễn hòa tấu"],
+    "81": ["Nghệ nhân nặn đất sét rồi đưa vào lò nung.", "Làm bình gốm"]
+  },
+  "mix": {
+    "26": ["Nhà thiên văn hướng telescope về phía distant galaxies.", "Ngắm sao in space"],
+    "49": ["Người thợ may rút ngắn jacket sleeves.", "Chỉnh sửa clothing"],
+    "73": ["Dàn giao hưởng đang rehearsing a symphony.", "Buổi biểu diễn classical music"],
+    "81": ["Nghệ nhân nặn wet clay rồi đem nung.", "Làm bình ceramic"]
+  }
+}

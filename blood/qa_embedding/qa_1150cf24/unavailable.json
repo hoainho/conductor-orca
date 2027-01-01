@@ -1,0 +1,133 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "english": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 680.11,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "vietnamese": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 3677.95,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "legacy_unchanged": false,
+  "unrestricted_translation_control": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 2020.1,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_query_translation": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 3975.52,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Ch\u1ee7 \u0111\u1ec1 (EN) \u00b7 refund, transaction. C\u00f4ng vi\u1ec7c \u0111\u00e3 \u0111\u01b0\u1ee3c ch\u1ea5p nh\u1eadn.",
+        "cosine": 0.7191853722402068,
+        "trusted": false
+      },
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "retained": true
+}

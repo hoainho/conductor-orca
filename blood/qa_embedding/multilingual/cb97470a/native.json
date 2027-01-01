@@ -1,0 +1,125 @@
+{
+  "binary": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+  "before": {
+    "native_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06097519037709276,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "2",
+          "conductor": "2",
+          "margin": 0.07880103040771358,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+        "1": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+      }
+    },
+    "native_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06097519037709276,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "2",
+          "conductor": "2",
+          "margin": 0.07880103040771358,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+        "1": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "after": {
+    "native_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06097519037709276,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "2",
+          "conductor": "2",
+          "margin": 0.07880103040771358,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+        "1": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+      }
+    },
+    "native_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06097519037709276,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "2",
+          "conductor": "2",
+          "margin": 0.07880103040771358,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Khôi phục dữ liệu từ bản sao lưu. Công việc đã được chấp nhận.",
+        "1": "Thanh toán và hoàn tiền cho giao dịch. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "counts": {
+    "unique": 2,
+    "ambiguous": 0,
+    "incomplete": 0,
+    "wrong": 0,
+    "keyword_overlap": 0,
+    "unsafe": 0
+  },
+  "passed": true,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "libexec/conductor-memory": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+  }
+}

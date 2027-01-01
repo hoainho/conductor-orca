@@ -83,6 +83,9 @@ fn install_smoke(site:Installation) -> Vec<Check> needs { std.sys.Fs,std.sys.Env
         if !skip.contains(k) { env.push("$k=$v") }
     }
     let out=Vec.new<Check>()
+    // The pinned main and v9 fixture policies select different approved models.
+    let fixture=try { install_hash(read("$fx/omp.yml")?) } catch { Problem { .. }=>"unreadable" }
+    let selector=if fixture=="d985f5e7e689048f914d86cd183f10bc820b7550de72d803b96c35117a2e2ef8" { "anthropic/claude-sonnet-5-5:high" } else { "anthropic/claude-sonnet-5-6:high" }
     let tools:Vec<str> = ["policy-check","pick","pick","report-check","ledger-append"]
     let options:Vec<Vec<str>> = [["--json"],["personal","implement","--json"],["personal","review","--json"],
         ["$fx/worker-report.json","$fx/task-spec.yaml"],["$fx/ledger-record.json"]]
@@ -94,7 +97,7 @@ fn install_smoke(site:Installation) -> Vec<Check> needs { std.sys.Fs,std.sys.Env
         let want=if i==2 { "2" } else { "0" }
         let pass=match i {
             0|3=>field(parsed(r.body),"verdict")=="pass",
-            1=>field(parsed(r.body),"selector")=="anthropic/claude-sonnet-5-6:high",
+            1=>field(parsed(r.body),"selector")==selector,
             _=>true
         }
         out.push(checked("fixture:$tool",r.code==want && pass,"${desc[i]} (exit ${r.code}, want $want)"))

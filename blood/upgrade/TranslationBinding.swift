@@ -2,6 +2,7 @@
 // No I/O, automatic asset preparation, fallback or language selection here.
 import Foundation
 import Translation
+import NaturalLanguage
 
 private final class ReplyBox: @unchecked Sendable {
     let signal = DispatchSemaphore(value: 0)
@@ -30,6 +31,32 @@ public func translateVI(_ src: UnsafePointer<UInt8>, _ n: Int, _ dest: UnsafeMut
     guard let text = result.value, !text.isEmpty, text.utf8.count <= cap else { return 0 }
     return text.utf8.withContiguousStorageIfAvailable { data in
         dest.initialize(from: data.baseAddress!, count: data.count)
+        return UInt64(data.count)
+    } ?? 0
+}
+
+// Return macOS lexical annotations. Policy and selection stay in Blood.
+@_cdecl("conductor_word_tags")
+public func wordTags(_ src: UnsafePointer<UInt8>, _ n: Int, _ dest: UnsafeMutablePointer<UInt8>, _ cap: Int) -> UInt64 {
+    guard n > 0, n <= 1024,
+          let input = String(bytes: UnsafeBufferPointer(start: src, count: n), encoding: .utf8),
+          let dictionary = NLEmbedding.wordEmbedding(for: .english), dictionary.revision == 1 else { return 0 }
+    let tagger = NLTagger(tagSchemes: [.nameTypeOrLexicalClass,.lemma])
+    tagger.string = input
+    let range = input.startIndex..<input.endIndex
+    tagger.setLanguage(.english, range: range)
+    var tags = ""
+    tagger.enumerateTags(in: range, unit: .word, scheme: .nameTypeOrLexicalClass, options: [.omitWhitespace,.omitPunctuation]) { tag, span in
+        let lemma = tagger.tag(at: span.lowerBound, unit: .word, scheme: .lemma).0?.rawValue ?? String(input[span])
+        let token = lemma.lowercased()
+        let member = dictionary.contains(token) ? "1" : "0"
+        tags += "\(tag?.rawValue ?? "-") \(member) \(token)\n"
+        return true
+    }
+    guard tags.utf8.count <= cap else { return 0 }
+    return tags.utf8.withContiguousStorageIfAvailable { data in
+        guard let source = data.baseAddress else { return 0 }
+        dest.initialize(from: source, count: data.count)
         return UInt64(data.count)
     } ?? 0
 }

@@ -25,7 +25,7 @@ def row(item=7):
                 **(dict(dispatch_event='dispatch',task='task_old',event_type='run',run_id='a'*8+'-0000-0000-0000-'+'1'*12) if item==7 else {}))
 
 class Trial:
-    def __init__(self,instance,binary):
+    def __init__(self,instance,binary,*,package=None,historical=True):
         os.umask(0o077)
         self.port=setup(instance)
         self.tmp=d=Path(tempfile.mkdtemp(dir='/private/tmp',prefix='cb-upgrade-check-'))
@@ -33,9 +33,10 @@ class Trial:
         self.env=dict(HOME=str(d/'home'),TMPDIR=str(d/'tmp'),PATH=f'{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin',
                       GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_OPTIONAL_LOCKS='0',GIT_ALLOW_PROTOCOL='file',
                       PYTHONDONTWRITEBYTECODE='1',CONDUCTOR_MEMORY_PORT=str(self.port),LC_ALL='C',PYTHONUTF8='1')
-        self.main=self.clone('GitHub main',MAIN)
-        self.old=self.clone('operational',BASE)
-        self.kit=self.package('release',binary)
+        if historical:
+            self.main=self.clone('GitHub main',MAIN)
+            self.old=self.clone('operational',BASE)
+        self.kit=package if package else self.package('release',binary)
         self.cmd=self.kit/'bin/conductor-install'
         print(self.kit,file=sys.stderr,flush=True)
         guide=(self.kit/'docs/blood-upgrade.md').read_text()
@@ -43,7 +44,8 @@ class Trial:
         for flag in ('--upgrade-from','--rollback-to','--status','--recall','serve-embeddings'):
             assert flag in helptext and flag in guide
         assert all('blood-upgrade.md' in (self.kit/p).read_text() for p in ('docs/install.md','AGENTS.md','README.md'))
-        fake=d/'orca' 
+        assert 'project busy' in guide and 'read-only rollback plan' in guide
+        fake=d/'orca'
         fake.write_text("""#!/bin/sh
 [ "$*" = "orchestration worker-show --environment local --dispatch ctx_old --json --full" ] || exit 81
 echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","status":"completed","completedAt":"2026-12-29T12:00:00Z"},"worker":{"state":"succeeded"}}}'
@@ -56,7 +58,7 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
         dest=self.tmp/name
         self.git('clone','--no-local','--no-checkout','-q','--single-branch',ROOT,dest)
         self.git('-C',dest,'checkout','-q','--detach',revision)
-        self.git('-C',dest,'update-index','--refresh')
+        self.git('-C',dest,'update-index','--force-write-index','--refresh')
         return dest
     def package(self,name,binary):
         dest=self.clone(name,BASE)
@@ -142,7 +144,7 @@ echo '{"ok":true,"result":{"dispatch":{"id":"ctx_old","taskId":"task_old","statu
             assert 'Same-path' in act('install',*up,code=2)['error']
             assert snapshot(target)==before
             return dict(same_path_refused=True,unchanged=True)
-        assert act('plan',*up,readonly=True)['verdict']=='planned' 
+        assert act('plan',*up,readonly=True)['verdict']=='planned'
         assert before==snapshot(target)
         assert act('install',*up,offline=True,code=3)['verdict']=='missing_prerequisite'
         assert before==snapshot(target)

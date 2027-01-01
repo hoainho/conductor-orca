@@ -1,10 +1,10 @@
 # Checking and recovering a Blood installation
 
-Tested with candidate `3da4e6d0` on macOS. Use the **separate Blood toolkit checkout** for management. Set `TK` to its absolute path, `P` to the project Git root and `OLD` to the original clean legacy checkout at its recorded absolute path. Keep both checkouts available. Stop project writers before changes. Review each plan and obtain approval for its exact scope before applying it.
+Retested on macOS with [candidate `cb97470a`](EVIDENCE-cb97470a.md). [Earlier results](EVIDENCE.md) cover `3da4e6d0` and `88cfe19d`. Use the **separate Blood toolkit checkout** for management. Set `TK` to its absolute path, `P` to the project Git root and `OLD` to the original clean legacy checkout at its recorded absolute path. Keep both checkouts available. Stop project writers before changes. Review each plan and obtain approval for its exact scope before applying it.
 
 ## First setup
 
-Use a dedicated loopback NanoBrain v2026.12.1504 service with its private database, embedding queue and local Apple English 512-dimensional provider running. Serve-only mode cannot complete this setup. Set `PORT` to the NanoBrain port, distinct from the provider port. Export it for both the first plan and install. Subsequent checks reuse the saved port.
+Read `$TK/docs/blood-upgrade.md` for the private service configuration. Standard `--help` omits the management flags. Use a dedicated loopback NanoBrain v2026.12.1504 service with private PostgreSQL 16, pgvector, an enabled embedding queue and the local Apple English 512-dimensional provider running. Serve-only mode cannot complete this setup. Set `PORT` to the NanoBrain port, distinct from the provider port. Export it for both the first plan and install. Subsequent checks reuse the saved port.
 
 ```sh
 I="$TK/bin/conductor-install"
@@ -53,7 +53,7 @@ Use a nonsensitive query. Recall can return one untrusted summary and its source
 
 ## Interruption, rollback and removal
 
-- **Fresh install interrupted (5).** After recording the error, use uninstall below, resolve any retained conflicts, repeat the original approved install and verify. A pending manifest can refuse an in-place retry.
+- **Fresh install interrupted (5).** Record the error and use uninstall below. Resolve any retained conflicts and wait for uninstall to exit 0. Repeat the original plan, review it, then run the approved install and verify. A pending manifest can refuse an in-place retry.
 - **Upgrade interrupted.** Keep writers stopped. Recheck the same upgrade plan with both checkouts intact. After review, repeat the approved upgrade or plan rollback. A snapshot directory alone cannot prove that rollback will succeed.
 - **Rollback.** Only a prior migration with a valid snapshot can use these commands. Verify from the historical checkout before resuming work.
 

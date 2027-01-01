@@ -1,0 +1,332 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "fresh": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 533.08,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 0,
+      "eligible": 0,
+      "indexed": 0,
+      "embedded": 0,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 0,
+      "server_embedded": 0,
+      "server_check": "vsearch"
+    }
+  },
+  "online": {
+    "elapsed_ms": 152.75,
+    "complete": true,
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 10654,
+    "state_bytes": 436,
+    "chunks": 1,
+    "pending_chunks": 0,
+    "mapped_chunks": 1
+  },
+  "positive_keyword": 1,
+  "offline_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 2926.0,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "offline_counts": {
+    "seconds": 55.0,
+    "rows": 2,
+    "vectors": 1
+  },
+  "before_cli": {
+    "elapsed_ms": 14.38,
+    "complete": true,
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21168,
+    "state_bytes": 848,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 95.94,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 144.13,
+    "nano_brain": true,
+    "failed": []
+  },
+  "after_checks": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21168,
+    "state_bytes": 848,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "restored": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21168,
+    "state_bytes": 848,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999766288136,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "restored_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 152.14,
+    "nano_brain": true,
+    "failed": []
+  },
+  "missing_backend": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21168,
+    "state_bytes": 848,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 1
+  },
+  "missing_backend_status": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 94.72,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_backend_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 145.0,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "missing_backend_reinstall": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 852.99,
+    "error": "NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "after_reinstall": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21168,
+    "state_bytes": 848,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 1
+  },
+  "holdout_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 500.96,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 3,
+      "eligible": 3,
+      "indexed": 3,
+      "embedded": 3,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 3,
+      "new_vectors": 3,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 3,
+      "server_embedded": 3,
+      "server_check": "vsearch"
+    }
+  },
+  "holdout_audit": {
+    "documents": 3,
+    "unique_texts": 3,
+    "vectors": 3,
+    "index_bytes": 31746,
+    "state_bytes": 1355,
+    "chunks": 3,
+    "pending_chunks": 0,
+    "mapped_chunks": 3,
+    "workspace_mappings": 3,
+    "distinct_db_vectors": 3,
+    "padded_768": 3,
+    "server_min_cosine": 0.9999999762965789,
+    "exact_self_hits": 3,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "holdout": {
+    "appliance repair": {
+      "expected": "refrigerator",
+      "keyword_hits": 0,
+      "server": "Keywords · check, water, purity. Task outcome. The implement task was accepted.",
+      "server_score": 0.34861830662661497,
+      "local": "Keywords · check, water, purity. Task outcome. The implement task was accepted.",
+      "local_score": 0.3486413714317407,
+      "local_rc": 0,
+      "server_match": false,
+      "local_match": false
+    },
+    "rail travel": {
+      "expected": "train",
+      "keyword_hits": 0,
+      "server": "Keywords · book, train, vacation. Task outcome. The implement task was accepted.",
+      "server_score": 0.5344035966370186,
+      "local": "Keywords · book, train, vacation. Task outcome. The implement task was accepted.",
+      "local_score": 0.5344176551938333,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    },
+    "drinking quality": {
+      "expected": "water",
+      "keyword_hits": 0,
+      "server": "Keywords · check, water, purity. Task outcome. The implement task was accepted.",
+      "server_score": 0.48978874900057057,
+      "local": "Keywords · check, water, purity. Task outcome. The implement task was accepted.",
+      "local_score": 0.48978521275508863,
+      "local_rc": 0,
+      "server_match": true,
+      "local_match": true
+    }
+  },
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "libexec/conductor-memory": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
+  }
+}

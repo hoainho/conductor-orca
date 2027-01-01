@@ -1,0 +1,10 @@
+PASS unavailable model retains legacy installation
+PASS query model reproduces document vector
+PASS unsupported revision rejected
+FAIL stored model mismatch blocks readiness
+FAIL mismatch repaired or explicitly refused
+PASS original ledger preserved
+PASS vi unrelated paraphrases
+PASS mix unrelated paraphrases
+PASS en unrelated paraphrases
+7/9 passed outside the 41 checks

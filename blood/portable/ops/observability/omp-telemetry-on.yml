@@ -1,0 +1,3 @@
+# Per-run overlay. No model, provider, auth, or global settings changes.
+telemetry:
+  otlpExportEnabled: true

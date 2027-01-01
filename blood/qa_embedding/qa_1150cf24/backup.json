@@ -1,0 +1,167 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "installed": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 606.51,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "backup_digest": "69e9bbe98351596b507d3f911b2aaeae552a9a232da86df5091d91e41d28b80a",
+  "missing": {
+    "rc": 1,
+    "verdict": "attention",
+    "ms": 84.64,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 378.92,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "repeat_install": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 1042.13,
+    "error": "NanoBrain vectors not confirmed. Keep the old installation. Restore the isolated embedding worker and check plan --status. If the queue is empty but a mapping is absent, use a verified matching database backup in an isolated instance. Do not reset the workspace.",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 1,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "damaged_mappings": 1,
+  "original_damaged_db_preserved": true,
+  "rows_and_vectors_identical": true,
+  "restored": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21193,
+    "state_bytes": 979,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999786798266,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 94.81,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 151.89,
+    "nano_brain": true,
+    "failed": []
+  },
+  "ledger_preserved": true
+}

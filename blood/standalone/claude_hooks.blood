@@ -243,4 +243,3 @@ fn claude_hooks_cli(args:Vec<str>) -> Reply needs { std.sys.Env,std.sys.Fs,std.s
         std.sys.IoError { path,.. }=>Reply { code:2,err:"install-claude-hooks: cannot update $path\n" }
     }
 }
-

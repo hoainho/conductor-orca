@@ -1,0 +1,57 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "english": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 391.1,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "vietnamese": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 223.97,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "legacy_unchanged": true,
+  "unrestricted_translation_control": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 1143.64,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "missing_query_translation": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 404.3,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "retained": true
+}

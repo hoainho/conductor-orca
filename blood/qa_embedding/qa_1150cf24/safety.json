@@ -1,0 +1,216 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 679.36,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 8,
+      "eligible": 7,
+      "indexed": 7,
+      "embedded": 7,
+      "excluded": 1,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 1,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 7,
+      "new_vectors": 7,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 7,
+      "server_embedded": 7,
+      "server_check": "vsearch"
+    }
+  },
+  "unique_texts": [
+    "Task outcome. The implement task was accepted."
+  ],
+  "rows": 7,
+  "original_preserved": true,
+  "opaque_metadata_only": true,
+  "marker_count": 0,
+  "marker_in_index": false,
+  "deny_translation": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 4742.28,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "unchanged_on_denial": false,
+  "normal": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 3111.45,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "foreign_get": 404,
+  "foreign_vsearch": 0,
+  "denied_query": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 4392.65,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận.",
+        "cosine": 0.7191853722402068,
+        "trusted": false
+      },
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "normal_query": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 4849.95,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận.",
+        "cosine": 0.7191853722402068,
+        "trusted": false
+      },
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "model_status": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 2745.24,
+    "error": "inconsistent vector model or preprocessing; retain checkpoint and restore a verified private copy",
+    "memory": {}
+  },
+  "model_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 3096.01,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "preprocessing_status": {
+    "rc": 2,
+    "verdict": "refused",
+    "ms": 3901.14,
+    "error": "inconsistent vector model or preprocessing; retain checkpoint and restore a verified private copy",
+    "memory": {}
+  },
+  "preprocessing_verify": {
+    "rc": 1,
+    "verdict": "fail",
+    "ms": 3936.95,
+    "nano_brain": false,
+    "failed": [
+      "nano_brain"
+    ]
+  },
+  "restored_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 5352.59,
+    "nano_brain": true,
+    "failed": []
+  }
+}

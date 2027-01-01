@@ -1,4 +1,4 @@
-"""Exercise the shipped cb97470a upgrade guide and its offline rollback claim."""
+"""Exercise pinned upgrade guides and its offline rollback claim."""
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,10 @@ from private_service import queue_service, verify_dependencies
 NATIVE = "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee"
 SHIM = "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
 GUIDE = "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e"
+
+
+NEXT_NATIVE = "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13"
+NEXT_GUIDE = "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
 
 
 def prepare(c):
@@ -92,13 +96,14 @@ def offline(c):
     c.observations.update(offline_rollback="pass", historical_verify="pass", ledger_lines=4)
 
 
-def run(base, release, deps):
+def run(base, release, deps, pin=NATIVE):
     for name in ("home", "tmp"):
         (base / name).mkdir()
     kit, identity = stage(base, release.resolve())
     identity["guide_sha256"] = sha((kit / "docs/blood-upgrade.md").read_bytes())
-    check(identity["installer_sha256"] == identity["provider_sha256"] == NATIVE
-          and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == GUIDE, "wrong release")
+    guide = {NATIVE: GUIDE, NEXT_NATIVE: NEXT_GUIDE}[pin]
+    check(identity["installer_sha256"] == identity["provider_sha256"] == pin
+          and identity["shim_sha256"] == SHIM and identity["guide_sha256"] == guide, "wrong release")
     pg, brain = deps / "pg", deps / "nano-brain"
     report = dict(release=identity, dependencies=verify_dependencies(pg, brain), cases={})
     waiting = []
@@ -109,15 +114,19 @@ def run(base, release, deps):
             old = checkout(base, kit, name, revision)
             c = Case(base, kit, old, name + "-guide", (port, proc, True), data)
             try:
+                original = tree(old, identity=True)
                 prepare(c)
-                waiting.append(c)
+                same(original, tree(old, identity=True), "old checkout during upgrade")
+                waiting.append((c, original))
             except Exception as exc:
                 data.update(result="fail", error=str(exc))
     report["service_stopped"] = proc.returncode == 0
-    for c in waiting:
+    for c, original in waiting:
         try:
             offline(c)
-            c.observations["result"] = "pass"
+            same(original, tree(c.old, identity=True), "old checkout after rollback")
+            c.observations.update(result="pass", old_checkout_unchanged=True,
+                                  manifest_restored=True, old_files_checked=len(original))
         except Exception as exc:
             c.observations.update(result="fail", error=str(exc))
     return report
@@ -126,6 +135,6 @@ def run(base, release, deps):
 if __name__ == "__main__":
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/private/tmp", prefix="qamig-") as temp:
-        evidence = run(Path(temp), *map(Path, sys.argv[1:]))
+        evidence = run(Path(temp), *map(Path, sys.argv[1:3]), *sys.argv[3:])
         print(json.dumps(evidence, indent=2, sort_keys=True).replace(temp, "$TMP"))
         sys.exit(int(any(r["result"] != "pass" for r in evidence["cases"].values())))

@@ -1,6 +1,9 @@
 namespace conductor
 
 extern service Codec {
+    fn terminal_out() -> i32 = "conductor_terminal_out"
+    fn translate(src:[u8],mut dst:[u8]) -> u64 = "conductor_translate_vi"
+    fn tag_words(src:[u8],mut dst:[u8]) -> u64 = "conductor_word_tags"
     fn sentence(src:[u8],mut vector:[f64]) -> u64 = "conductor_sentence"
     fn arm64_darwin() -> i32 = "conductor_arm64_darwin"
     fn sha1_init() -> u64 = "conductor_sha1_init"

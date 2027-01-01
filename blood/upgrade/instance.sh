@@ -5,7 +5,9 @@ umask 077
 if [ "$#" = 2 ]; then
     base=$1
     case "$base" in /private/tmp/cbnb.????????) ;; *) exit 2;; esac
-    [ -x "$base/pg/bin/postgres" ] && [ -x "$2" ]
+    [ -x "$base/pg/bin/postgres" ] && [ -x "$2" ] || exit 2
+    echo "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d  $base/pg/bin/postgres" | shasum -a256 -c - >&2
+    echo "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7  $base/pg/bin/psql" | shasum -a256 -c - >&2
     n=$(mktemp -d /private/tmp/cbnb.XXXXXXXX)
     echo "$n"
     mkdir "$n/home" "$n/tmp" "$n/project" "$n/libexec"

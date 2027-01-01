@@ -1,0 +1,444 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "first": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 3115.57,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "both": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 3093.32,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "source_tasks": {
+    "1": "Hoàn tiền giao dịch",
+    "2": "Khôi phục bản sao lưu"
+  },
+  "stored_texts": {
+    "1": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận.",
+    "2": "Chủ đề (EN) · restore, backup, copy. Công việc đã được chấp nhận."
+  },
+  "raw_apple_cosine": 0.8994948297000829,
+  "vi_mapping": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21129,
+    "state_bytes": 899,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2,
+    "workspace_mappings": 2,
+    "distinct_db_vectors": 2,
+    "padded_768": 2,
+    "server_min_cosine": 0.9999999795248412,
+    "exact_self_hits": 2,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "vi_before": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.7191849722054849,
+        0.45563972797706487
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.48869304648967016,
+        0.42063110347342625
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+    }
+  },
+  "passed": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 493.02,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "failed": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 308.58,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "edit_inventory": {
+    "documents": 1,
+    "unique_texts": 1,
+    "vectors": 1,
+    "index_bytes": 21310,
+    "state_bytes": 76,
+    "chunks": 1,
+    "pending_chunks": 0,
+    "mapped_chunks": 1,
+    "workspace_mappings": 1,
+    "distinct_db_vectors": 1,
+    "padded_768": 1,
+    "server_min_cosine": 0.9999999806822862,
+    "exact_self_hits": 1,
+    "vsearch_min_score": 1,
+    "models": [
+      "apple-en-512-r1"
+    ]
+  },
+  "edit_before": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5548446536623917
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "history_install": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 414.54,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 2,
+      "new_vectors": 2,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "vi_after": {
+    "hoàn phí": {
+      "expected": 1,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.7191849722054849,
+        0.45563972797706487
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+    },
+    "phục hồi dữ liệu": {
+      "expected": 2,
+      "raw_vector_order": [
+        1,
+        2
+      ],
+      "raw_scores": [
+        0.48869304648967016,
+        0.42063110347342625
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": 1,
+      "conductor_text": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+    }
+  },
+  "edit_after": {
+    "storage": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.4245105139831926
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage passed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.44417108219604695
+      ],
+      "raw_keyword_order": [],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    },
+    "storage failed": {
+      "expected": "current-failed",
+      "raw_vector_order": [
+        "current-failed"
+      ],
+      "raw_scores": [
+        0.5548446536623917
+      ],
+      "raw_keyword_order": [
+        "current-failed"
+      ],
+      "conductor_rc": 0,
+      "conductor": "current-failed",
+      "conductor_text": "Storage, hard drive capacity and filesystem usage. Task outcome. The storage check status is failed."
+    }
+  },
+  "active_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 78.54,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "history_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 89.74,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 2,
+      "eligible": 2,
+      "indexed": 2,
+      "embedded": 2,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 2,
+      "nearest": null,
+      "local_vectors": 2,
+      "server_embedded": 2,
+      "server_check": "vsearch"
+    }
+  },
+  "history_inventory": {
+    "documents": 2,
+    "unique_texts": 2,
+    "vectors": 2,
+    "index_bytes": 21225,
+    "state_bytes": 995,
+    "chunks": 2,
+    "pending_chunks": 0,
+    "mapped_chunks": 2
+  },
+  "history_texts": [
+    "Task outcome. The implement task was pending.",
+    "Task outcome. The implement task was pending. Progress update."
+  ],
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "libexec/conductor-memory": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
+  }
+}

@@ -1,0 +1,563 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "vi": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 42294,
+      "state_bytes": 1936,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.5376618379364102,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 4,
+    "queries": {
+      "Khởi hành ở sân ga": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          2,
+          4,
+          3
+        ],
+        "raw_scores": [
+          0.29126364717494146,
+          0.1842761678946211,
+          0.1171620137115853,
+          0.1075932575552565
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Chủ đề (EN) · passenger, train, cross, track. Công việc đã được chấp nhận."
+      },
+      "Cấp ẩm luống rau giống": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.3946640277522018,
+          0.2628624711854113,
+          0.18507580123903378,
+          0.15705562575632026
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Chủ đề (EN) · garden, house, water, young, tomato, plant. Công việc đã được chấp nhận."
+      },
+      "Điều trị vật nuôi gặp nạn": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.48775372671327255,
+          0.38909180421656964,
+          0.2353204804898369,
+          0.08578719607145546
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Chủ đề (EN) · veterinarian, treat, broken, leg, puppy. Công việc đã được chấp nhận."
+      },
+      "Khống chế hỏa hoạn": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          2,
+          3,
+          1
+        ],
+        "raw_scores": [
+          0.3564695769973505,
+          0.2330597778949357,
+          0.21576671616060183,
+          0.17909518250652845
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Chủ đề (EN) · firefighting, rescue, force, battle, fire, burning, house. Công việc đã được chấp nhận."
+      }
+    },
+    "texts": {
+      "2": "Chủ đề (EN) · garden, house, water, young, tomato, plant. Công việc đã được chấp nhận.",
+      "4": "Chủ đề (EN) · firefighting, rescue, force, battle, fire, burning, house. Công việc đã được chấp nhận.",
+      "1": "Chủ đề (EN) · passenger, train, cross, track. Công việc đã được chấp nhận.",
+      "3": "Chủ đề (EN) · veterinarian, treat, broken, leg, puppy. Công việc đã được chấp nhận."
+    }
+  },
+  "mix": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 42331,
+      "state_bytes": 1944,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.5276301372453491,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 4,
+    "queries": {
+      "Khởi hành tại railway station": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          4,
+          3,
+          2
+        ],
+        "raw_scores": [
+          0.41925286341326995,
+          0.27227688362222735,
+          0.2020636012085495,
+          0.1400002326587757
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Chủ đề (EN) · railway, line, transport, passenger, express, train. Công việc đã được chấp nhận."
+      },
+      "Cấp ẩm cho young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.46756885058484543,
+          0.36026447000391926,
+          0.1768194579917739,
+          0.09646266860373265
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Chủ đề (EN) · greenhouse, staff, water, tomato, seedling. Công việc đã được chấp nhận."
+      },
+      "Điều trị sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          2,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.4302562034646106,
+          0.20332048891651977,
+          0.19260654849277237,
+          0.03537335453874557
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Chủ đề (EN) · veterinary, clinic, accept, injure, puppy. Công việc đã được chấp nhận."
+      },
+      "Dập lửa tại burning house": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          3,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.40069131859621887,
+          0.2947521326724982,
+          0.15292186526980778,
+          0.0322921612044168
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Chủ đề (EN) · firefighting, team, contain, residential, fire. Công việc đã được chấp nhận."
+      }
+    },
+    "texts": {
+      "4": "Chủ đề (EN) · firefighting, team, contain, residential, fire. Công việc đã được chấp nhận.",
+      "3": "Chủ đề (EN) · veterinary, clinic, accept, injure, puppy. Công việc đã được chấp nhận.",
+      "2": "Chủ đề (EN) · greenhouse, staff, water, tomato, seedling. Công việc đã được chấp nhận.",
+      "1": "Chủ đề (EN) · railway, line, transport, passenger, express, train. Công việc đã được chấp nhận."
+    }
+  },
+  "en": {
+    "status": "ran",
+    "preserved": true,
+    "install": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    },
+    "coverage": {
+      "documents": 4,
+      "unique_texts": 4,
+      "vectors": 4,
+      "index_bytes": 42246,
+      "state_bytes": 1922,
+      "chunks": 4,
+      "pending_chunks": 0,
+      "mapped_chunks": 4,
+      "workspace_mappings": 4,
+      "distinct_db_vectors": 4,
+      "padded_768": 4,
+      "server_min_cosine": 0.6545313958618046,
+      "exact_self_hits": 4,
+      "vsearch_min_score": 1,
+      "models": [
+        "apple-en-512-r1"
+      ]
+    },
+    "scoped_keyword_free_top_hits": 4,
+    "queries": {
+      "Railway station departure": {
+        "expected": 1,
+        "raw_vector_order": [
+          1,
+          4,
+          2,
+          3
+        ],
+        "raw_scores": [
+          0.357018223005495,
+          0.2577432012864198,
+          0.1860363935278453,
+          0.1303870617816667
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 1,
+        "conductor_text": "Keywords · locomotive, pull, passenger, carriage, steel, track. Task outcome. The implement task was accepted."
+      },
+      "Irrigation for young vegetables": {
+        "expected": 2,
+        "raw_vector_order": [
+          2,
+          3,
+          4,
+          1
+        ],
+        "raw_scores": [
+          0.43250863520053984,
+          0.3850540176170052,
+          0.2674415140070203,
+          0.16450418154719493
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 2,
+        "conductor_text": "Keywords · greenhouse, gardener, water, seedling. Task outcome. The implement task was accepted."
+      },
+      "Medical care for sick pets": {
+        "expected": 3,
+        "raw_vector_order": [
+          3,
+          4,
+          2,
+          1
+        ],
+        "raw_scores": [
+          0.5261591846161827,
+          0.4020341410132514,
+          0.3171672490711279,
+          0.10397738803455436
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 3,
+        "conductor_text": "Keywords · veterinarian, treat, injured, puppy. Task outcome. The implement task was accepted."
+      },
+      "Putting out residential blazes": {
+        "expected": 4,
+        "raw_vector_order": [
+          4,
+          2,
+          1,
+          3
+        ],
+        "raw_scores": [
+          0.341068644561759,
+          0.3048063324581223,
+          0.23467995996398838,
+          0.17395389198887634
+        ],
+        "raw_keyword_order": [],
+        "conductor_rc": 0,
+        "conductor": 4,
+        "conductor_text": "Keywords · firefighter, extinguish, flame, burning, house. Task outcome. The implement task was accepted."
+      }
+    },
+    "texts": {
+      "1": "Keywords · locomotive, pull, passenger, carriage, steel, track. Task outcome. The implement task was accepted.",
+      "3": "Keywords · veterinarian, treat, injured, puppy. Task outcome. The implement task was accepted.",
+      "4": "Keywords · firefighter, extinguish, flame, burning, house. Task outcome. The implement task was accepted.",
+      "2": "Keywords · greenhouse, gardener, water, seedling. Task outcome. The implement task was accepted."
+    }
+  },
+  "missing_model": {
+    "rc": 3,
+    "verdict": "missing_prerequisite",
+    "ms": 241.33,
+    "error": "Offline Apple English sentence model unavailable. Check locally installed language resources before retrying.",
+    "memory": {}
+  },
+  "no_change_on_denial": true,
+  "normal": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 355.45,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 1,
+      "new_vectors": 1,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "provider": {
+    "model": "apple-en-512-r1",
+    "dimensions": 768,
+    "cosine": 0.9999999800137064,
+    "wrong_revision_returned_vector": false
+  },
+  "observed_model": "fixture-obsolete-r0",
+  "changed_status": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 87.0,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_recall": {
+    "rc": 0,
+    "verdict": "ready",
+    "ms": 79.18,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": {
+        "summary": "Keywords · confirm, payment, monthly, subscription. Task outcome. The implement task was accepted.",
+        "cosine": 0.437339848339203,
+        "trusted": false
+      },
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "changed_verify": {
+    "rc": 0,
+    "verdict": "pass",
+    "ms": 374.79,
+    "nano_brain": true,
+    "failed": []
+  },
+  "changed_install": {
+    "rc": 0,
+    "verdict": "unchanged",
+    "ms": 248.22,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 1,
+      "eligible": 1,
+      "indexed": 1,
+      "embedded": 1,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 0,
+      "new_vectors": 0,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 1,
+      "server_embedded": 1,
+      "server_check": "vsearch"
+    }
+  },
+  "after_install_model": "fixture-obsolete-r0",
+  "source_preserved": true,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "libexec/conductor-memory": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
+  }
+}

@@ -38,7 +38,7 @@ def evaluate(docs,queries,doc_profile,query_profile):
 
 def controls(values,profile):
     errors=[]
-    for bad in (profile+'-other-model',profile.replace('-r1','-r2'),'new-preprocessor'):
+    for bad in (profile+'-other-model',profile.rsplit('-r',1)[0]+'-r999','new-preprocessor'):
         try:
             top(values,values[0],profile,bad)
         except ValueError:

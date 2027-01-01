@@ -1,0 +1,125 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "before": {
+    "native_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.2635452442284201,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06806194301624391,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Chủ đề (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+        "1": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+      }
+    },
+    "native_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.2635452442284201,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06806194301624391,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Chủ đề (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+        "1": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "after": {
+    "native_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.2635452442284201,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06806194301624391,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Chủ đề (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+        "1": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+      }
+    },
+    "native_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "1": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.2635452442284201,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "2": {
+          "server": "1",
+          "conductor": "1",
+          "margin": 0.06806194301624391,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        }
+      },
+      "distinct_vectors": 2,
+      "contents": {
+        "2": "Chủ đề (EN) · restore, backup, copy. Công việc đã được chấp nhận.",
+        "1": "Chủ đề (EN) · refund, transaction. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "counts": {
+    "unique": 0,
+    "ambiguous": 0,
+    "incomplete": 0,
+    "wrong": 0,
+    "keyword_overlap": 0,
+    "unsafe": 2
+  },
+  "passed": false,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "libexec/conductor-memory": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
+  }
+}

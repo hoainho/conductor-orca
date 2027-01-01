@@ -44,12 +44,17 @@ fn upgrade_bin(dir:std.os.DirFd) -> bool needs { Codec,std.os.Libc } fails { Pro
 }
 struct Upgrade { before:str,after:str,config:str,links:Vec<Entry>,root:str,legacy:str,mark:str,mode:u32 }
 fn upgrade_info(site:Installation,oldroot:str,raw:str,mark:std.os.DirFd,rollback:bool) -> Upgrade needs { Codec,std.sys.Fs,std.os.Libc,std.sys.Process,std.sys.Env,std.sys.Clock,std.sys.Net,std.sys.Random } fails { Problem,Missing,std.sys.IoError,std.os.Errno } {
-    let m=parse_json(raw)?
+    let corrupt="Invalid, incomplete or inconsistent legacy manifest. Keep the installation and state intact. Inspect a verified private backup with the owner before retrying."
+    let restore="Supported checkout moved, changed or missing. Preserve edits. Restore the original clean checkout at its recorded path, run historical verify, then use a separate Blood checkout."
+    let m=try { parse_json(raw)? } catch { Problem { .. }=>fail Problem { message:corrupt.clone() } }
     let tk=val(m,"toolkit")
     let sha=field(tk,"commit")
     upgrade_check(validate(m,install_manifest_schema()).is_empty() && field(m,"status")=="complete" &&
-        field(m,"target")==site.target && !m.get_view("next").is_some() && field(tk,"root")==oldroot &&
-        (sha=="844e5a0427026e605097df9c1ef7f3b1f6049fee" || sha=="39f3e3b432c0abaca352bc638798f39101717fdb"),"unsupported legacy manifest, checkout or revision")?
+        field(m,"target")==site.target && !m.get_view("next").is_some(),corrupt)?
+    upgrade_check(sha=="844e5a0427026e605097df9c1ef7f3b1f6049fee" || sha=="39f3e3b432c0abaca352bc638798f39101717fdb",
+        "Unsupported recorded revision. Keep the exact original installation and checkout. Leave the manifest intact, never relabel it and wait for a compatible release.")?
+    upgrade_check(field(tk,"root")==oldroot && kind_of(oldroot,.Dir) && kind_of("$oldroot/conductor_orca/launch.py",.File),restore)?
+    upgrade_check(std.sys.Fs.resolve(oldroot)?==oldroot,restore)?
     let inputs=val(m,"inputs")
     let cfg=config_body(inputs)
     valid_config(parsed(cfg),"config.json")?
@@ -57,17 +62,16 @@ fn upgrade_info(site:Installation,oldroot:str,raw:str,mark:std.os.DirFd,rollback
     let _=safe_target(site.target,oldroot,inputs)?
     let _=safe_target(site.target,site.root,inputs)?
     if !rollback { prereq(inputs)? }
-    upgrade_check(std.sys.Fs.resolve(oldroot)?==oldroot && kind_of("$oldroot/conductor_orca/launch.py",.File) &&
-        kind_of("${site.root}/conductor_orca/launch",.File),"keep the original and packaged toolkit checkouts available")?
+    upgrade_check(kind_of("${site.root}/conductor_orca/launch",.File),"missing packaged launcher. Keep the original installation and supply the complete Blood package.")?
     upgrade_check(oldroot!=site.root,"Same-path replacement cannot prove historical execution. Keep writers stopped and preserve this project. Restore the pristine original Git checkout at its recorded path and use a separate Blood checkout. Run historical verify before resuming work.")?
-    let original=checkout_data(oldroot)?
+    let original=try { checkout_data(oldroot)? } catch { Missing { .. }=>fail Problem { message:restore.clone() } }
     if oldroot!=site.root {
-        upgrade_check(field(original,"commit")==sha && !yes(val(original,"dirty")) && !kind_of("$oldroot/native-bin",.Dir),"restore the pristine pinned legacy checkout before continuing")?
+        upgrade_check(field(original,"commit")==sha && !yes(val(original,"dirty")) && !kind_of("$oldroot/native-bin",.Dir),restore)?
         for name in installed_tools() {
             let command="$oldroot/bin/$name"
             let source=query("",["-C",oldroot.clone(),"rev-parse","${sha}:bin/$name"])
             let actual=query("",["-C",oldroot.clone(),"hash-object","--no-filters",command.clone()])
-            upgrade_check(source.ok && actual.ok && source.body==actual.body && std.sys.Fs.lstat(command)?.kind==.File,"legacy executable differs from the recorded Git tree")?
+            upgrade_check(source.ok && actual.ok && source.body==actual.body && std.sys.Fs.lstat(command)?.kind==.File,restore)?
         }
     }
     let dest=Installation { root:site.root.clone(),target:site.target.clone(),inputs:inputs.clone() }

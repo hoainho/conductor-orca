@@ -62,6 +62,6 @@ fn provider_serve(number:str) needs { Codec,std.sys.Net,std.os.Libc,std.sys.Cloc
     loop {
         let client=std.sys.Net.accept(listener)?
         defer std.sys.Net.close_quiet(move client)
-        try { provider_client(client,model)? } catch { _=>continue }
+        try { provider_client(client,model)? } catch { Problem { .. } | Missing { .. } | std.sys.IoError { .. }=>continue }
     }
 }

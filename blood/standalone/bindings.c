@@ -306,3 +306,4 @@ uint64_t conductor_sentence(const uint8_t *bytes,size_t n,double *dst,size_t cap
     send(pool,sel("drain"));
     return revision;
 }
+int32_t conductor_terminal_out(void) { return isatty(STDOUT_FILENO); }

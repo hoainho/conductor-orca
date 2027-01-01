@@ -1,0 +1,8 @@
+{
+  "approved_by": "",
+  "approved_ref": "",
+  "slots_expire_from": "",
+  "slot_quiet_days": 7,
+  "durable_repos": [],
+  "report_only_patterns": {}
+}

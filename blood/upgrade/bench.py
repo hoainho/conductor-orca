@@ -37,5 +37,6 @@ def bench(t,control):
         identity={side:digest(kit/('bin/conductor-install' if side=='v9' else 'native-bin/conductor-install')) for side,kit in builds.items()},
         metrics={k:{p:dist(rows) for p,rows in v.items()} for k,v in times.items()})
 if __name__=='__main__':
-    trial=Trial(Path(sys.argv[1]),Path(sys.argv[2]))
+    source=Path(sys.argv[2])
+    trial=Trial(Path(sys.argv[1]),source,package=source if source.is_dir() else None)
     print(json.dumps(bench(trial,Path(sys.argv[3])),indent=2))

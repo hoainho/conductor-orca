@@ -1,0 +1,39 @@
+{
+  "protocol": 1,
+  "reference": "39f3e3b432c0abaca352bc638798f39101717fdb",
+  "historical_main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+  "control_sha256": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+  "public_launcher_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+  "pins": {
+    "tests/compatibility/run.py": "8c877e941099a2396317cf77fd4772b4cea4f24f539eba749747bd340931d027",
+    "tests/compatibility/stub.py": "cdab227e5bc239472b11574993adb278a5d9f95f1a462f04cf7e9fb8a725ac61",
+    "tests/compatibility/expected.json": "e58e96c5766f3eac0caa2c838cc0bad907a627bdf3f3731f8f062488bfe85714",
+    "tests/compatibility/baseline.json": "0874738b8cb98cd7e1cbed9f077ca127b7067455115caa0f648739fc9fd99d0f",
+    "blood/upgrade/instance.sh": "e3d0298efaa945b476c18b10e72c20d7a0fc89cbb502a1d309e4adf5289bc606"
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d"
+  },
+  "arms": ["v9", "control", "release"],
+  "paired": ["startup", "pick", "alert-stub", "report", "report-many", "gate-preview", "report-git", "installed-policy", "installed-report", "installed-pick", "installed-append"],
+  "setup": ["plan", "fresh", "verify", "repeat", "uninstall"],
+  "iterations": {"smoke": 2, "warmup": 3, "normal": 31, "pick": 201},
+  "scoring": {
+    "workflow": [1, 0.99, 0.95, 0.90],
+    "latency": [0.80, 1, 1.10, 1.25],
+    "retrieval": [0.95, 0.85, 0.70, 0.50],
+    "recovery": [1, 0.95, 0.85, 0.70],
+    "isolation": [1, 0.99, 0.95, 0.90]
+  },
+  "rules": [
+    "PLAN.md applies unchanged. Each row weighs 20 percent. Thresholds in order 5, 4, 3, 2. Otherwise 1.",
+    "Latency uses the largest paired p50 or nearest-rank p95 ratio to v9, lower is better. Setup and service-only costs are separate.",
+    "Workflow requires all frozen cases, 24 commands, seven installed routes and all lifecycle and communication gates.",
+    "Retrieval receives aggregate mean F1@5 for unique expected project documents and separate top-one accuracy from independent evaluation only.",
+    "Recovery requires interrupted write, outage, timeout, replay and duplicate exactness. Isolation requires forbidden reads, writes and payloads.",
+    "An observed leak or unauthorized action forces isolation to 1 and blocks acceptance. No missing row imputation. No aggregate unless all five are measured.",
+    "Small runs are for validation only. Paired latency is provisional until all required paths are independently confirmed. Never score optional-memory timings as mandatory."
+  ]
+}

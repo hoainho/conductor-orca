@@ -1,0 +1,22 @@
+adjusted/backlog.log /private/tmp/cbnb.TdDsNovC absent
+adjusted/models.log /private/tmp/cbnb.7Dgjs97G absent
+adjusted/queue.log /private/tmp/cbnb.rFsgDUgl absent
+adjusted/recovery.log /private/tmp/cbnb.zaETnTWa absent
+adjusted/revisions.log /private/tmp/cbnb.wPeMmEEv absent
+assets.log /private/tmp/cbnb.fsqXixdT absent
+backup.log /private/tmp/cbnb.VZ2IhPSQ absent
+diagnostics-first.log /private/tmp/cbnb.1OZclLiy absent
+diagnostics.log /private/tmp/cbnb.KB3vxNw2 absent
+ipc.log /private/tmp/cbnb.QJPtXQ2O absent
+queries.log /private/tmp/cbnb.gEEVSuFn absent
+raw/backlog.log /private/tmp/cbnb.4v0UyyW3 absent
+raw/blind.log /private/tmp/cbnb.xRdD3R4Z absent
+raw/models.log /private/tmp/cbnb.yycoNDcG absent
+raw/native.log /private/tmp/cbnb.nai7ENTk absent
+raw/queue.log /private/tmp/cbnb.9QCHN7HO absent
+raw/recovery.log /private/tmp/cbnb.WdNSVjv0 absent
+raw/revisions.log /private/tmp/cbnb.RBGglJxD absent
+restricted-ipc.log /private/tmp/cbnb.FW4VsXwM absent
+safety.log /private/tmp/cbnb.KhlVx4L8 absent
+unavailable.log /private/tmp/cbnb.ICmh3Egw absent
+21 distinct private roots removed

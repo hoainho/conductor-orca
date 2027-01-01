@@ -1,0 +1,126 @@
+{
+  "cases": {
+    "main-fresh": {
+      "confirmed_documents": 1,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        }
+      ],
+      "pending_after_append": 0,
+      "preserved_state_entries": 1,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 1,
+      "shared_rule_unchanged": true,
+      "vectors": 1
+    },
+    "main-legacy": {
+      "byte_exact_reinstalled_manifest_after_rollback": true,
+      "confirmed_documents": 2,
+      "legacy_rows_without_memory_summary": 2,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "shared_rule_unchanged": true,
+      "umask": "0o77",
+      "vectors": 2
+    },
+    "v9-fresh": {
+      "confirmed_documents": 1,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "native_launcher_sha256": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+          "rc": 1
+        }
+      ],
+      "pending_after_append": 0,
+      "preserved_state_entries": 1,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 1,
+      "shared_rule_unchanged": true,
+      "vectors": 1
+    },
+    "v9-legacy": {
+      "byte_exact_reinstalled_manifest_after_rollback": true,
+      "confirmed_documents": 2,
+      "legacy_rows_without_memory_summary": 2,
+      "manifest_inputs_identity_and_options": true,
+      "minimum_cosine": 1,
+      "model": "apple-en-512-r1",
+      "old_checkout_unchanged": true,
+      "old_controls": [
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        },
+        {
+          "gate_sha256": "b7f11d677c1dda35f184f14501c6ce2e1c1518067fb70699611b869ad9f35106",
+          "rc": 0
+        }
+      ],
+      "preserved_state_entries": 4,
+      "reinstall": "verified",
+      "result": "pass",
+      "server_check": "vsearch",
+      "server_confirmed": 2,
+      "shared_rule_unchanged": true,
+      "umask": "0o77",
+      "vectors": 2
+    }
+  },
+  "dependencies": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7"
+  },
+  "release": {
+    "base_commit": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "content_modes_sha256": "584d218b1f4eb0b80c60fe6cf56d391633ea9189744a2d9878428355d08d443e",
+    "files": 398,
+    "guide_sha256": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33",
+    "installer_sha256": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "provider_sha256": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "shim_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9"
+  },
+  "service": {
+    "active_provider": "ollama",
+    "distinct_ports": true,
+    "mode": "queue",
+    "nanobrain": "v2026.12.1504",
+    "pg_status": "healthy",
+    "provider_sha256": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "queue_capacity": 10000
+  },
+  "service_stopped": true
+}

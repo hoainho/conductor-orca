@@ -28,7 +28,7 @@ def pin(src,digest,doc,wrapper):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('suite',choices=['queue','backlog','recovery','revisions','models'])
+    p.add_argument('suite',choices=['queue','backlog','recovery','revisions','models','native','blind'])
     p.add_argument('--release',type=Path,default=Path('/private/tmp/cb-upgrade-check-b6l4u753/release'))
     p.add_argument('--sha',default=BUILD)
     p.add_argument('--docs-sha',default=DOC)
@@ -36,6 +36,9 @@ def main():
     args=p.parse_args()
     pin(args.release,args.sha,args.docs_sha,args.wrapper_sha)
     tests={'queue':queue_tests,'backlog':backlog,'recovery':publication,'revisions':revisions}
+    if args.suite in ('native','blind'):
+        from identity import run
+        tests[args.suite]=lambda fx,pkg: run(fx,pkg,blind=args.suite=='blind')
     if args.suite=='models':
         from models import run
         tests['models']=run
@@ -48,6 +51,8 @@ def main():
                                  else release.SRC)):v for k,v in release.PINS.items()}
     assert not fx.root.exists()
     print(json.dumps(data,indent=2,ensure_ascii=False))
+    if args.suite in ('native','blind') and not data['passed']:
+        sys.exit(1)
 
 
 if __name__=='__main__':

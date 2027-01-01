@@ -3,7 +3,7 @@ namespace conductor
 // A successful ledger write is its own durable retry source. This child
 // never changes the install, wrappers or ledger and inherits no credentials.
 fn index_kick(project:str) -> bool needs { Codec,std.sys.Process,std.sys.Fs } {
-    let root=try { toolkit()? } catch { _=>return false }
+    let root=try { toolkit()? } catch { std.sys.IoError { .. }=>return false }
     let cmd=std.sys.command("$root/libexec/conductor-memory")
     cmd.args=["refresh",install_hash(project)]
     cmd.cwd=project.clone()
@@ -51,6 +51,8 @@ fn index_evidence(project:str,term:str) -> std.json.Value needs { Codec,std.sys.
     let work=index_discover(mark)?
     let query=Vec.filled<f64>(512,0.0)
     let model=index_model(term,mut query)?
+    index_provider_check(port,ws,model)?
+    index_server_model(port,ws,model)?
     let best = -2.0
     let key=""
     let body=""

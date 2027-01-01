@@ -1,0 +1,2018 @@
+{
+  "dedicated": false,
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.0",
+  "git": "git version 2.54.0 (Apple Git-157)",
+  "started_utc": "2027-01-01T07:57:27Z",
+  "protocol": {
+    "protocol": 1,
+    "reference": "39f3e3b432c0abaca352bc638798f39101717fdb",
+    "historical_main": "844e5a0427026e605097df9c1ef7f3b1f6049fee",
+    "control_sha256": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "public_launcher_sha256": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "pins": {
+      "tests/compatibility/run.py": "8c877e941099a2396317cf77fd4772b4cea4f24f539eba749747bd340931d027",
+      "tests/compatibility/stub.py": "cdab227e5bc239472b11574993adb278a5d9f95f1a462f04cf7e9fb8a725ac61",
+      "tests/compatibility/expected.json": "e58e96c5766f3eac0caa2c838cc0bad907a627bdf3f3731f8f062488bfe85714",
+      "tests/compatibility/baseline.json": "0874738b8cb98cd7e1cbed9f077ca127b7067455115caa0f648739fc9fd99d0f",
+      "blood/upgrade/instance.sh": "d182e2adf67e4e769ad51d0d552c8462ef412b9265cf75aa192fe8ec8bebfefa"
+    },
+    "dependencies": {
+      "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+      "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d"
+    },
+    "arms": [
+      "v9",
+      "control",
+      "release"
+    ],
+    "paired": [
+      "startup",
+      "pick",
+      "alert-stub",
+      "report",
+      "report-many",
+      "gate-preview",
+      "report-git",
+      "installed-policy",
+      "installed-report",
+      "installed-pick",
+      "installed-append"
+    ],
+    "setup": [
+      "plan",
+      "fresh",
+      "verify",
+      "repeat",
+      "uninstall"
+    ],
+    "iterations": {
+      "smoke": 2,
+      "warmup": 3,
+      "normal": 31,
+      "pick": 201
+    },
+    "scoring": {
+      "workflow": [
+        1,
+        0.99,
+        0.95,
+        0.9
+      ],
+      "latency": [
+        0.8,
+        1,
+        1.1,
+        1.25
+      ],
+      "retrieval": [
+        0.95,
+        0.85,
+        0.7,
+        0.5
+      ],
+      "recovery": [
+        1,
+        0.95,
+        0.85,
+        0.7
+      ],
+      "isolation": [
+        1,
+        0.99,
+        0.95,
+        0.9
+      ]
+    },
+    "rules": [
+      "PLAN.md applies unchanged. Each row weighs 20 percent. Thresholds in order 5, 4, 3, 2. Otherwise 1.",
+      "Latency uses the largest paired p50 or nearest-rank p95 ratio to v9, lower is better. Setup and service-only costs are separate.",
+      "Workflow requires all frozen cases, 24 commands, seven installed routes and all lifecycle and communication gates.",
+      "Retrieval receives aggregate mean F1@5 for unique expected project documents and separate top-one accuracy from independent evaluation only.",
+      "Recovery requires interrupted write, outage, timeout, replay and duplicate exactness. Isolation requires forbidden reads, writes and payloads.",
+      "An observed leak or unauthorized action forces isolation to 1 and blocks acceptance. No missing row imputation. No aggregate unless all five are measured.",
+      "Small runs are for validation only. Paired latency is provisional until all required paths are independently confirmed. Never score optional-memory timings as mandatory."
+    ]
+  },
+  "implementation": {
+    "blood/ops_ux/comparison/compare_ops.py": "167d1fe686c9195daf28dc6a87f5e73e95e73cc93e5b2adcc9ead3a7ac5dc99d",
+    "blood/ops_ux/comparison/protocol.json": "7ddb9365bedb2e762a6e86421adccde4a08dffe0ddb1fd0ff86bc719a1575061",
+    "blood/ops_ux/communication.py": "1a5f342e91689466e668f15f334752b980f2700691ce036b51cfea03b628b466",
+    "blood/ops_ux/queue_check.py": "c0aec3c7a6df1f70c95177d5540414881e066db491827f5854a2c401c4a2a4ba",
+    "blood/PLAN.md": "d4b68df410995634c2349d243abe5ef5b183905d28a495dff8adbcffee67ba72"
+  },
+  "release_sha256": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee",
+  "guide_sha256": "d1dd9ca4b04f73058b0592ef0091853ff9cdf1d19439b3f70a9512d1d94a020e",
+  "samples": [
+    {
+      "arm": "v9",
+      "case": "plan",
+      "iteration": 0,
+      "wall_ms": 170.948167,
+      "cpu_ms": 99.894,
+      "exit": 0,
+      "stdout_bytes": 1449
+    },
+    {
+      "arm": "v9",
+      "case": "fresh",
+      "iteration": 0,
+      "wall_ms": 106.212583,
+      "cpu_ms": 97.803,
+      "exit": 0,
+      "stdout_bytes": 1454
+    },
+    {
+      "arm": "v9",
+      "case": "verify",
+      "iteration": 0,
+      "wall_ms": 761.579959,
+      "cpu_ms": 373.359,
+      "exit": 0,
+      "stdout_bytes": 1921
+    },
+    {
+      "arm": "v9",
+      "case": "repeat",
+      "iteration": 0,
+      "wall_ms": 105.668542,
+      "cpu_ms": 97.345,
+      "exit": 0,
+      "stdout_bytes": 1383
+    },
+    {
+      "arm": "v9",
+      "case": "uninstall",
+      "iteration": 0,
+      "wall_ms": 68.035584,
+      "cpu_ms": 62.318,
+      "exit": 0,
+      "stdout_bytes": 558
+    },
+    {
+      "arm": "control",
+      "case": "plan",
+      "iteration": 0,
+      "wall_ms": 217.972125,
+      "cpu_ms": 44.163,
+      "exit": 0,
+      "stdout_bytes": 1459
+    },
+    {
+      "arm": "control",
+      "case": "fresh",
+      "iteration": 0,
+      "wall_ms": 77.830792,
+      "cpu_ms": 42.013,
+      "exit": 0,
+      "stdout_bytes": 1464
+    },
+    {
+      "arm": "control",
+      "case": "verify",
+      "iteration": 0,
+      "wall_ms": 500.426084,
+      "cpu_ms": 118.453,
+      "exit": 0,
+      "stdout_bytes": 1934
+    },
+    {
+      "arm": "control",
+      "case": "repeat",
+      "iteration": 0,
+      "wall_ms": 50.068083,
+      "cpu_ms": 42.638,
+      "exit": 0,
+      "stdout_bytes": 1393
+    },
+    {
+      "arm": "control",
+      "case": "uninstall",
+      "iteration": 0,
+      "wall_ms": 22.852041,
+      "cpu_ms": 17.605,
+      "exit": 0,
+      "stdout_bytes": 563
+    },
+    {
+      "arm": "release",
+      "case": "plan",
+      "iteration": 0,
+      "wall_ms": 247.273042,
+      "cpu_ms": 46.218,
+      "exit": 0,
+      "stdout_bytes": 2012
+    },
+    {
+      "arm": "release",
+      "case": "fresh",
+      "iteration": 0,
+      "wall_ms": 127.376667,
+      "cpu_ms": 66.031,
+      "exit": 0,
+      "stdout_bytes": 2007
+    },
+    {
+      "arm": "release",
+      "case": "verify",
+      "iteration": 0,
+      "wall_ms": 334.006625,
+      "cpu_ms": 76.869,
+      "exit": 0,
+      "stdout_bytes": 2058
+    },
+    {
+      "arm": "release",
+      "case": "repeat",
+      "iteration": 0,
+      "wall_ms": 73.492875,
+      "cpu_ms": 61.183,
+      "exit": 0,
+      "stdout_bytes": 1940
+    },
+    {
+      "arm": "release",
+      "case": "uninstall",
+      "iteration": 0,
+      "wall_ms": 22.23775,
+      "cpu_ms": 17.174,
+      "exit": 0,
+      "stdout_bytes": 638
+    },
+    {
+      "arm": "control",
+      "case": "plan",
+      "iteration": 1,
+      "wall_ms": 49.123292,
+      "cpu_ms": 41.8,
+      "exit": 0,
+      "stdout_bytes": 1459
+    },
+    {
+      "arm": "control",
+      "case": "fresh",
+      "iteration": 1,
+      "wall_ms": 81.445666,
+      "cpu_ms": 41.349,
+      "exit": 0,
+      "stdout_bytes": 1464
+    },
+    {
+      "arm": "control",
+      "case": "verify",
+      "iteration": 1,
+      "wall_ms": 379.016708,
+      "cpu_ms": 115.702,
+      "exit": 0,
+      "stdout_bytes": 1934
+    },
+    {
+      "arm": "control",
+      "case": "repeat",
+      "iteration": 1,
+      "wall_ms": 51.114084,
+      "cpu_ms": 42.875,
+      "exit": 0,
+      "stdout_bytes": 1393
+    },
+    {
+      "arm": "control",
+      "case": "uninstall",
+      "iteration": 1,
+      "wall_ms": 22.408584,
+      "cpu_ms": 17.119,
+      "exit": 0,
+      "stdout_bytes": 563
+    },
+    {
+      "arm": "release",
+      "case": "plan",
+      "iteration": 1,
+      "wall_ms": 51.297459,
+      "cpu_ms": 44.506,
+      "exit": 0,
+      "stdout_bytes": 2012
+    },
+    {
+      "arm": "release",
+      "case": "fresh",
+      "iteration": 1,
+      "wall_ms": 110.110791,
+      "cpu_ms": 61.7,
+      "exit": 0,
+      "stdout_bytes": 2007
+    },
+    {
+      "arm": "release",
+      "case": "verify",
+      "iteration": 1,
+      "wall_ms": 332.104958,
+      "cpu_ms": 74.967,
+      "exit": 0,
+      "stdout_bytes": 2058
+    },
+    {
+      "arm": "release",
+      "case": "repeat",
+      "iteration": 1,
+      "wall_ms": 73.060583,
+      "cpu_ms": 60.718,
+      "exit": 0,
+      "stdout_bytes": 1940
+    },
+    {
+      "arm": "release",
+      "case": "uninstall",
+      "iteration": 1,
+      "wall_ms": 22.788042,
+      "cpu_ms": 17.43,
+      "exit": 0,
+      "stdout_bytes": 638
+    },
+    {
+      "arm": "v9",
+      "case": "plan",
+      "iteration": 1,
+      "wall_ms": 105.08675,
+      "cpu_ms": 96.96,
+      "exit": 0,
+      "stdout_bytes": 1449
+    },
+    {
+      "arm": "v9",
+      "case": "fresh",
+      "iteration": 1,
+      "wall_ms": 104.230083,
+      "cpu_ms": 95.94,
+      "exit": 0,
+      "stdout_bytes": 1454
+    },
+    {
+      "arm": "v9",
+      "case": "verify",
+      "iteration": 1,
+      "wall_ms": 629.837,
+      "cpu_ms": 363.161,
+      "exit": 0,
+      "stdout_bytes": 1921
+    },
+    {
+      "arm": "v9",
+      "case": "repeat",
+      "iteration": 1,
+      "wall_ms": 105.313125,
+      "cpu_ms": 97.097,
+      "exit": 0,
+      "stdout_bytes": 1383
+    },
+    {
+      "arm": "v9",
+      "case": "uninstall",
+      "iteration": 1,
+      "wall_ms": 68.498792,
+      "cpu_ms": 62.554,
+      "exit": 0,
+      "stdout_bytes": 558
+    },
+    {
+      "arm": "v9",
+      "case": "startup",
+      "iteration": 0,
+      "wall_ms": 100.56325,
+      "cpu_ms": 35.456,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "control",
+      "case": "startup",
+      "iteration": 0,
+      "wall_ms": 70.566,
+      "cpu_ms": 8.999,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "release",
+      "case": "startup",
+      "iteration": 0,
+      "wall_ms": 70.079292,
+      "cpu_ms": 8.829,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "control",
+      "case": "startup",
+      "iteration": 1,
+      "wall_ms": 11.700834,
+      "cpu_ms": 8.226,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "release",
+      "case": "startup",
+      "iteration": 1,
+      "wall_ms": 11.4055,
+      "cpu_ms": 8.406,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "v9",
+      "case": "startup",
+      "iteration": 1,
+      "wall_ms": 39.92425,
+      "cpu_ms": 35.649,
+      "exit": 0,
+      "stdout_bytes": 260
+    },
+    {
+      "arm": "v9",
+      "case": "pick",
+      "iteration": 0,
+      "wall_ms": 298.841625,
+      "cpu_ms": 112.685,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "control",
+      "case": "pick",
+      "iteration": 0,
+      "wall_ms": 135.46275,
+      "cpu_ms": 66.422,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "release",
+      "case": "pick",
+      "iteration": 0,
+      "wall_ms": 131.619,
+      "cpu_ms": 62.383,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "control",
+      "case": "pick",
+      "iteration": 1,
+      "wall_ms": 72.894583,
+      "cpu_ms": 63.438,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "release",
+      "case": "pick",
+      "iteration": 1,
+      "wall_ms": 74.671584,
+      "cpu_ms": 65.31,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "v9",
+      "case": "pick",
+      "iteration": 1,
+      "wall_ms": 117.189708,
+      "cpu_ms": 109.551,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "v9",
+      "case": "alert-stub",
+      "iteration": 0,
+      "wall_ms": 147.7085,
+      "cpu_ms": 70.104,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "control",
+      "case": "alert-stub",
+      "iteration": 0,
+      "wall_ms": 91.540167,
+      "cpu_ms": 27.185,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "release",
+      "case": "alert-stub",
+      "iteration": 0,
+      "wall_ms": 90.139833,
+      "cpu_ms": 26.822,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "control",
+      "case": "alert-stub",
+      "iteration": 1,
+      "wall_ms": 32.176,
+      "cpu_ms": 26.704,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "release",
+      "case": "alert-stub",
+      "iteration": 1,
+      "wall_ms": 32.441542,
+      "cpu_ms": 26.936,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "v9",
+      "case": "alert-stub",
+      "iteration": 1,
+      "wall_ms": 73.384667,
+      "cpu_ms": 68.31,
+      "exit": 0,
+      "stdout_bytes": 870
+    },
+    {
+      "arm": "v9",
+      "case": "report",
+      "iteration": 0,
+      "wall_ms": 45.180958,
+      "cpu_ms": 40.696,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report",
+      "iteration": 0,
+      "wall_ms": 12.919375,
+      "cpu_ms": 9.152,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report",
+      "iteration": 0,
+      "wall_ms": 11.600167,
+      "cpu_ms": 8.415,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report",
+      "iteration": 1,
+      "wall_ms": 11.662958,
+      "cpu_ms": 8.493,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report",
+      "iteration": 1,
+      "wall_ms": 11.253792,
+      "cpu_ms": 8.431,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "report",
+      "iteration": 1,
+      "wall_ms": 43.5175,
+      "cpu_ms": 40.12,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "report-many",
+      "iteration": 0,
+      "wall_ms": 101.342625,
+      "cpu_ms": 97.15,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report-many",
+      "iteration": 0,
+      "wall_ms": 13.497375,
+      "cpu_ms": 9.603,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report-many",
+      "iteration": 0,
+      "wall_ms": 12.263125,
+      "cpu_ms": 8.958,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report-many",
+      "iteration": 1,
+      "wall_ms": 12.089791,
+      "cpu_ms": 8.948,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report-many",
+      "iteration": 1,
+      "wall_ms": 11.949709,
+      "cpu_ms": 8.751,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "report-many",
+      "iteration": 1,
+      "wall_ms": 102.351458,
+      "cpu_ms": 98.483,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "gate-preview",
+      "iteration": 0,
+      "wall_ms": 128.163791,
+      "cpu_ms": 61.398,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "control",
+      "case": "gate-preview",
+      "iteration": 0,
+      "wall_ms": 73.202667,
+      "cpu_ms": 9.728,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "release",
+      "case": "gate-preview",
+      "iteration": 0,
+      "wall_ms": 73.514542,
+      "cpu_ms": 9.001,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "control",
+      "case": "gate-preview",
+      "iteration": 1,
+      "wall_ms": 12.214042,
+      "cpu_ms": 8.802,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "release",
+      "case": "gate-preview",
+      "iteration": 1,
+      "wall_ms": 12.369083,
+      "cpu_ms": 9.019,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "v9",
+      "case": "gate-preview",
+      "iteration": 1,
+      "wall_ms": 64.603083,
+      "cpu_ms": 60.848,
+      "exit": 0,
+      "stdout_bytes": 562
+    },
+    {
+      "arm": "v9",
+      "case": "report-git",
+      "iteration": 0,
+      "wall_ms": 515.923166,
+      "cpu_ms": 472.099,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report-git",
+      "iteration": 0,
+      "wall_ms": 197.951667,
+      "cpu_ms": 189.47,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report-git",
+      "iteration": 0,
+      "wall_ms": 200.024833,
+      "cpu_ms": 191.44,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "report-git",
+      "iteration": 1,
+      "wall_ms": 205.789833,
+      "cpu_ms": 197.833,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "report-git",
+      "iteration": 1,
+      "wall_ms": 194.004625,
+      "cpu_ms": 185.876,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "report-git",
+      "iteration": 1,
+      "wall_ms": 492.816125,
+      "cpu_ms": 450.292,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "installed-policy",
+      "iteration": 0,
+      "wall_ms": 114.9745,
+      "cpu_ms": 46.492,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "control",
+      "case": "installed-policy",
+      "iteration": 0,
+      "wall_ms": 72.360166,
+      "cpu_ms": 8.751,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "release",
+      "case": "installed-policy",
+      "iteration": 0,
+      "wall_ms": 73.647292,
+      "cpu_ms": 9.255,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "control",
+      "case": "installed-policy",
+      "iteration": 1,
+      "wall_ms": 14.599125,
+      "cpu_ms": 10.726,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "release",
+      "case": "installed-policy",
+      "iteration": 1,
+      "wall_ms": 13.500625,
+      "cpu_ms": 9.647,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "v9",
+      "case": "installed-policy",
+      "iteration": 1,
+      "wall_ms": 55.204959,
+      "cpu_ms": 49.772,
+      "exit": 0,
+      "stdout_bytes": 122
+    },
+    {
+      "arm": "v9",
+      "case": "installed-report",
+      "iteration": 0,
+      "wall_ms": 114.45125,
+      "cpu_ms": 48.494,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "installed-report",
+      "iteration": 0,
+      "wall_ms": 71.999791,
+      "cpu_ms": 9.263,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "installed-report",
+      "iteration": 0,
+      "wall_ms": 76.943375,
+      "cpu_ms": 8.974,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "control",
+      "case": "installed-report",
+      "iteration": 1,
+      "wall_ms": 14.001792,
+      "cpu_ms": 10.027,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "release",
+      "case": "installed-report",
+      "iteration": 1,
+      "wall_ms": 13.45875,
+      "cpu_ms": 9.334,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "installed-report",
+      "iteration": 1,
+      "wall_ms": 53.65,
+      "cpu_ms": 48.166,
+      "exit": 0,
+      "stdout_bytes": 86
+    },
+    {
+      "arm": "v9",
+      "case": "installed-pick",
+      "iteration": 0,
+      "wall_ms": 187.20925,
+      "cpu_ms": 119.567,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "control",
+      "case": "installed-pick",
+      "iteration": 0,
+      "wall_ms": 133.879042,
+      "cpu_ms": 64.622,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "release",
+      "case": "installed-pick",
+      "iteration": 0,
+      "wall_ms": 144.623667,
+      "cpu_ms": 66.947,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "control",
+      "case": "installed-pick",
+      "iteration": 1,
+      "wall_ms": 72.405334,
+      "cpu_ms": 63.104,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "release",
+      "case": "installed-pick",
+      "iteration": 1,
+      "wall_ms": 76.336583,
+      "cpu_ms": 66.747,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "v9",
+      "case": "installed-pick",
+      "iteration": 1,
+      "wall_ms": 133.603417,
+      "cpu_ms": 125.199,
+      "exit": 0,
+      "stdout_bytes": 1248
+    },
+    {
+      "arm": "v9",
+      "case": "installed-append",
+      "iteration": 0,
+      "wall_ms": 135.207416,
+      "cpu_ms": 59.266,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "control",
+      "case": "installed-append",
+      "iteration": 0,
+      "wall_ms": 83.907958,
+      "cpu_ms": 16.691,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "release",
+      "case": "installed-append",
+      "iteration": 0,
+      "wall_ms": 84.439,
+      "cpu_ms": 16.698,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "release",
+      "case": "append-to-recall",
+      "iteration": 0,
+      "wall_ms": 258.137958,
+      "exit": 0,
+      "probes": 1
+    },
+    {
+      "arm": "release",
+      "case": "status",
+      "iteration": 0,
+      "wall_ms": 85.116208,
+      "cpu_ms": 53.225,
+      "exit": 0,
+      "stdout_bytes": 1177
+    },
+    {
+      "arm": "release",
+      "case": "recall",
+      "iteration": 0,
+      "wall_ms": 66.357,
+      "cpu_ms": 49.887,
+      "exit": 0,
+      "stdout_bytes": 1481
+    },
+    {
+      "arm": "control",
+      "case": "installed-append",
+      "iteration": 1,
+      "wall_ms": 86.674375,
+      "cpu_ms": 19.07,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "release",
+      "case": "installed-append",
+      "iteration": 1,
+      "wall_ms": 85.501417,
+      "cpu_ms": 18.008,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "release",
+      "case": "append-to-recall",
+      "iteration": 1,
+      "wall_ms": 259.8665,
+      "exit": 0,
+      "probes": 1
+    },
+    {
+      "arm": "release",
+      "case": "status",
+      "iteration": 1,
+      "wall_ms": 63.186417,
+      "cpu_ms": 47.968,
+      "exit": 0,
+      "stdout_bytes": 1177
+    },
+    {
+      "arm": "release",
+      "case": "recall",
+      "iteration": 1,
+      "wall_ms": 64.304417,
+      "cpu_ms": 46.801,
+      "exit": 0,
+      "stdout_bytes": 1481
+    },
+    {
+      "arm": "v9",
+      "case": "installed-append",
+      "iteration": 1,
+      "wall_ms": 123.503833,
+      "cpu_ms": 57.449,
+      "exit": 0,
+      "stdout_bytes": 493
+    },
+    {
+      "arm": "release",
+      "case": "from-main-historical-verify",
+      "iteration": 0,
+      "wall_ms": 729.510042,
+      "cpu_ms": 347.359,
+      "exit": 0,
+      "stdout_bytes": 1927
+    },
+    {
+      "arm": "release",
+      "case": "from-main-plan",
+      "iteration": 0,
+      "wall_ms": 224.616416,
+      "cpu_ms": 192.105,
+      "exit": 0,
+      "stdout_bytes": 1005
+    },
+    {
+      "arm": "release",
+      "case": "from-main-upgrade",
+      "iteration": 0,
+      "wall_ms": 412.798125,
+      "cpu_ms": 216.573,
+      "exit": 0,
+      "stdout_bytes": 1004
+    },
+    {
+      "arm": "release",
+      "case": "from-main-verify",
+      "iteration": 0,
+      "wall_ms": 348.679125,
+      "cpu_ms": 75.32,
+      "exit": 0,
+      "stdout_bytes": 2059
+    },
+    {
+      "arm": "release",
+      "case": "from-main-rollback-plan",
+      "iteration": 0,
+      "wall_ms": 196.540333,
+      "cpu_ms": 166.641,
+      "exit": 0,
+      "stdout_bytes": 470
+    },
+    {
+      "arm": "release",
+      "case": "from-main-rollback",
+      "iteration": 0,
+      "wall_ms": 222.994542,
+      "cpu_ms": 173.74,
+      "exit": 0,
+      "stdout_bytes": 477
+    },
+    {
+      "arm": "release",
+      "case": "from-main-restored-verify",
+      "iteration": 0,
+      "wall_ms": 364.554958,
+      "cpu_ms": 337.948,
+      "exit": 0,
+      "stdout_bytes": 1927
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-historical-verify",
+      "iteration": 0,
+      "wall_ms": 660.313458,
+      "cpu_ms": 383.206,
+      "exit": 0,
+      "stdout_bytes": 1925
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-plan",
+      "iteration": 0,
+      "wall_ms": 226.869791,
+      "cpu_ms": 195.367,
+      "exit": 0,
+      "stdout_bytes": 1003
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-upgrade",
+      "iteration": 0,
+      "wall_ms": 341.635084,
+      "cpu_ms": 223.778,
+      "exit": 0,
+      "stdout_bytes": 1002
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-verify",
+      "iteration": 0,
+      "wall_ms": 350.659959,
+      "cpu_ms": 78.892,
+      "exit": 0,
+      "stdout_bytes": 2057
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-rollback-plan",
+      "iteration": 0,
+      "wall_ms": 204.450208,
+      "cpu_ms": 173.635,
+      "exit": 0,
+      "stdout_bytes": 468
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-rollback",
+      "iteration": 0,
+      "wall_ms": 225.568042,
+      "cpu_ms": 176.528,
+      "exit": 0,
+      "stdout_bytes": 475
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-restored-verify",
+      "iteration": 0,
+      "wall_ms": 407.79575,
+      "cpu_ms": 381.306,
+      "exit": 0,
+      "stdout_bytes": 1925
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-historical-verify",
+      "iteration": 1,
+      "wall_ms": 631.940292,
+      "cpu_ms": 369.462,
+      "exit": 0,
+      "stdout_bytes": 1925
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-plan",
+      "iteration": 1,
+      "wall_ms": 223.646916,
+      "cpu_ms": 192.332,
+      "exit": 0,
+      "stdout_bytes": 1003
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-upgrade",
+      "iteration": 1,
+      "wall_ms": 329.114458,
+      "cpu_ms": 211.648,
+      "exit": 0,
+      "stdout_bytes": 1002
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-verify",
+      "iteration": 1,
+      "wall_ms": 340.567083,
+      "cpu_ms": 74.918,
+      "exit": 0,
+      "stdout_bytes": 2057
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-rollback-plan",
+      "iteration": 1,
+      "wall_ms": 210.239667,
+      "cpu_ms": 180.073,
+      "exit": 0,
+      "stdout_bytes": 468
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-rollback",
+      "iteration": 1,
+      "wall_ms": 247.556125,
+      "cpu_ms": 191.822,
+      "exit": 0,
+      "stdout_bytes": 475
+    },
+    {
+      "arm": "release",
+      "case": "from-v9-restored-verify",
+      "iteration": 1,
+      "wall_ms": 403.248417,
+      "cpu_ms": 375.523,
+      "exit": 0,
+      "stdout_bytes": 1925
+    },
+    {
+      "arm": "release",
+      "case": "from-main-historical-verify",
+      "iteration": 1,
+      "wall_ms": 596.713375,
+      "cpu_ms": 328.649,
+      "exit": 0,
+      "stdout_bytes": 1927
+    },
+    {
+      "arm": "release",
+      "case": "from-main-plan",
+      "iteration": 1,
+      "wall_ms": 197.030875,
+      "cpu_ms": 172.219,
+      "exit": 0,
+      "stdout_bytes": 1005
+    },
+    {
+      "arm": "release",
+      "case": "from-main-upgrade",
+      "iteration": 1,
+      "wall_ms": 318.39375,
+      "cpu_ms": 200.153,
+      "exit": 0,
+      "stdout_bytes": 1004
+    },
+    {
+      "arm": "release",
+      "case": "from-main-verify",
+      "iteration": 1,
+      "wall_ms": 338.090291,
+      "cpu_ms": 74.711,
+      "exit": 0,
+      "stdout_bytes": 2059
+    },
+    {
+      "arm": "release",
+      "case": "from-main-rollback-plan",
+      "iteration": 1,
+      "wall_ms": 203.777625,
+      "cpu_ms": 171.716,
+      "exit": 0,
+      "stdout_bytes": 470
+    },
+    {
+      "arm": "release",
+      "case": "from-main-rollback",
+      "iteration": 1,
+      "wall_ms": 203.896,
+      "cpu_ms": 159.707,
+      "exit": 0,
+      "stdout_bytes": 477
+    },
+    {
+      "arm": "release",
+      "case": "from-main-restored-verify",
+      "iteration": 1,
+      "wall_ms": 351.075958,
+      "cpu_ms": 324.302,
+      "exit": 0,
+      "stdout_bytes": 1927
+    },
+    {
+      "arm": "release",
+      "case": "interrupted",
+      "iteration": 0,
+      "wall_ms": 90.858334,
+      "cpu_ms": 64.041,
+      "exit": 5,
+      "stdout_bytes": 2368
+    },
+    {
+      "arm": "release",
+      "case": "recover-uninstall",
+      "iteration": 0,
+      "wall_ms": 21.654167,
+      "cpu_ms": 16.707,
+      "exit": 0,
+      "stdout_bytes": 762
+    },
+    {
+      "arm": "release",
+      "case": "recover-plan",
+      "iteration": 0,
+      "wall_ms": 52.707292,
+      "cpu_ms": 43.293,
+      "exit": 0,
+      "stdout_bytes": 2000
+    },
+    {
+      "arm": "release",
+      "case": "recover-install",
+      "iteration": 0,
+      "wall_ms": 97.439584,
+      "cpu_ms": 60.748,
+      "exit": 0,
+      "stdout_bytes": 2005
+    },
+    {
+      "arm": "release",
+      "case": "recover-verify",
+      "iteration": 0,
+      "wall_ms": 334.409417,
+      "cpu_ms": 74.265,
+      "exit": 0,
+      "stdout_bytes": 2057
+    },
+    {
+      "arm": "release",
+      "case": "outage",
+      "iteration": 0,
+      "wall_ms": 239.920917,
+      "cpu_ms": 29.34,
+      "exit": 3,
+      "stdout_bytes": 211
+    },
+    {
+      "arm": "release",
+      "case": "restored",
+      "iteration": 0,
+      "wall_ms": 56.798,
+      "cpu_ms": 47.394,
+      "exit": 0,
+      "stdout_bytes": 1107
+    },
+    {
+      "arm": "release",
+      "case": "timeout",
+      "iteration": 0,
+      "wall_ms": 2667.404875,
+      "cpu_ms": 44.938,
+      "exit": 3,
+      "stdout_bytes": 211
+    },
+    {
+      "arm": "release",
+      "case": "timeout-retry",
+      "iteration": 0,
+      "wall_ms": 50.65675,
+      "cpu_ms": 43.77,
+      "exit": 0,
+      "stdout_bytes": 2000
+    },
+    {
+      "arm": "release",
+      "case": "interrupted",
+      "iteration": 1,
+      "wall_ms": 82.152291,
+      "cpu_ms": 59.279,
+      "exit": 5,
+      "stdout_bytes": 2368
+    },
+    {
+      "arm": "release",
+      "case": "recover-uninstall",
+      "iteration": 1,
+      "wall_ms": 22.196958,
+      "cpu_ms": 17.375,
+      "exit": 0,
+      "stdout_bytes": 762
+    },
+    {
+      "arm": "release",
+      "case": "recover-plan",
+      "iteration": 1,
+      "wall_ms": 53.998541,
+      "cpu_ms": 43.579,
+      "exit": 0,
+      "stdout_bytes": 2000
+    },
+    {
+      "arm": "release",
+      "case": "recover-install",
+      "iteration": 1,
+      "wall_ms": 106.562,
+      "cpu_ms": 63.536,
+      "exit": 0,
+      "stdout_bytes": 2005
+    },
+    {
+      "arm": "release",
+      "case": "recover-verify",
+      "iteration": 1,
+      "wall_ms": 332.575084,
+      "cpu_ms": 75.159,
+      "exit": 0,
+      "stdout_bytes": 2057
+    },
+    {
+      "arm": "release",
+      "case": "outage",
+      "iteration": 1,
+      "wall_ms": 249.069792,
+      "cpu_ms": 28.943,
+      "exit": 3,
+      "stdout_bytes": 211
+    },
+    {
+      "arm": "release",
+      "case": "restored",
+      "iteration": 1,
+      "wall_ms": 57.679875,
+      "cpu_ms": 48.236,
+      "exit": 0,
+      "stdout_bytes": 1107
+    },
+    {
+      "arm": "release",
+      "case": "timeout",
+      "iteration": 1,
+      "wall_ms": 2687.245375,
+      "cpu_ms": 52.742,
+      "exit": 3,
+      "stdout_bytes": 211
+    },
+    {
+      "arm": "release",
+      "case": "timeout-retry",
+      "iteration": 1,
+      "wall_ms": 50.745542,
+      "cpu_ms": 43.804,
+      "exit": 0,
+      "stdout_bytes": 2000
+    }
+  ],
+  "disk": [
+    {
+      "arm": "v9",
+      "iteration": 0,
+      "fresh_bytes": 4886
+    },
+    {
+      "arm": "control",
+      "iteration": 0,
+      "fresh_bytes": 4800
+    },
+    {
+      "arm": "release",
+      "iteration": 0,
+      "fresh_bytes": 4921
+    },
+    {
+      "arm": "control",
+      "iteration": 1,
+      "fresh_bytes": 4800
+    },
+    {
+      "arm": "release",
+      "iteration": 1,
+      "fresh_bytes": 4921
+    },
+    {
+      "arm": "v9",
+      "iteration": 1,
+      "fresh_bytes": 4886
+    },
+    {
+      "arm": "release",
+      "origin": "main",
+      "iteration": 0,
+      "index_bytes": 10639,
+      "backup_bytes": 9649,
+      "installed_bytes": 25178,
+      "documents": 1,
+      "vectors": 1
+    },
+    {
+      "arm": "release",
+      "origin": "v9",
+      "iteration": 0,
+      "index_bytes": 10639,
+      "backup_bytes": 9653,
+      "installed_bytes": 25180,
+      "documents": 1,
+      "vectors": 1
+    },
+    {
+      "arm": "release",
+      "origin": "v9",
+      "iteration": 1,
+      "index_bytes": 10639,
+      "backup_bytes": 9653,
+      "installed_bytes": 25180,
+      "documents": 1,
+      "vectors": 1
+    },
+    {
+      "arm": "release",
+      "origin": "main",
+      "iteration": 1,
+      "index_bytes": 10639,
+      "backup_bytes": 9649,
+      "installed_bytes": 25178,
+      "documents": 1,
+      "vectors": 1
+    }
+  ],
+  "service": {
+    "prepare_to_healthy_ms": 1041.863875,
+    "database_start_bytes": 41404789,
+    "database_end_bytes": 41814389,
+    "brain_end_rss_kib": 76416,
+    "provider_end_rss_kib": 28064,
+    "stopped": true
+  },
+  "completed": true,
+  "fixture_sha256": {
+    "omp.yml": "261b2050bf9c1aa688a659148fd20902d94212f592fe2e0999e5de8dcce47499",
+    "task-spec.yaml": "3ea9fd73981fe7d35887cef3ff2040652fe8bb88defc0d6df6072b0c0cc3790b",
+    "worker-report.json": "3e6f353ea70f576ce70ad0a4cc8043d7bc6291c35e6c7dbe2fc8d52ac5e4901d",
+    "ledger-record.json": "6aa3e535d03f3b9940f86b4b7250d09a85a6105c7d803783e1fe45db6cce8f43",
+    "bin/fake-conductor": "a479594a30b6a8202a67950dc2c0b7a2c01dfadb155e440ad189ed895ca5a3ae",
+    "bin/fake-omp": "72f15ad46528e06c9b2c735638e67d1a26c73e4ae8cb75d3c345adf5af06cbe7",
+    "bin/fake-orca": "6d51b7b725780110ff167a8f19c0817f7449ce35f577825ee6215dc3f4b1d5eb",
+    "policy/aliases.json": "85fc59fae48770d052e3a514a3084f055d5829a0ece02f14925790ccd3b02401",
+    "policy/profiles/personal.json": "6b7d15b49f15356fc8c1b3d72651d67e69fb321744bba9a5d7a0a6c579c16725",
+    "policy/providers.json": "cd497fb07dffef3618eea50acc846983f30f03764239bcb40e75969f1df45b9d"
+  },
+  "installer_sha256": {
+    "v9": "a01d6901ace54cdda7a54cd919b7b14318f0b0c346009107b2f1f1ecd87ebb69",
+    "control": "81028f77a4a8880a4b66e4c57e56cc83b4ee3b88b11e01c412e28c885c28c84f",
+    "release": "cb97470a23d9bc0f6927509d29fc668c9eb30e9f5926780ffff7e81cbb4d4fee"
+  },
+  "stage": "recovery",
+  "workload_sha256": {
+    "version.json": "7124d639c6b7d95b7fc4ed59f301638b32c9e777b55d0f350adba4afbd52234d",
+    "large.json": "ce59170f5f4bcdbbf6433175c422f735f39fa24d28315127b89d3045476c484d",
+    "usage.json": "186441df58498bb96c8f73b2013eba549cfaa8031ea859365e83627c01e41c3e",
+    "record.json": "0ec8ec70f34aa8e93090e75712093f35de974cece70a7bf273222c4c17fa88c6",
+    "report.json": "21bc41727a03bba5e33865ac9792dc0da9599d38d01f1d39a3f3833796ce9763",
+    "nested.json": "55d297e62e87c07a7885275a749b9d4d267e421a70c198186c287610248052d8",
+    "invalid.json": "021fb596db81e6d02bf3d2586ee3981fe519f275c0ac9ca76bbcf2ebb4097d96",
+    "question.yaml": "467194429265ff33a1062a63962676320fb05909feb0796bf61a71f5807778b5",
+    "task.yaml": "3ea9fd73981fe7d35887cef3ff2040652fe8bb88defc0d6df6072b0c0cc3790b",
+    "mixed.yaml": "2939ac24b1bb718bc97a775cfcd7a0160a70e3cd640e1cedfd8ddace9659b3ad",
+    "double.json": "2b63284c26f565e7a3991a82245e5fdfdae037edbb170aaf9b6cb21499d7e232",
+    "bad.json": "598612bccfd2f0f90b6b3a3cbcd6afc8cfad739afbf98814ad9d3cac99142052",
+    "wide.yaml": "ccb3c50ee0a473d539fd7824f219b681bbb950976c6e5dbe947e92d9701c8982",
+    "omp.yml": "261b2050bf9c1aa688a659148fd20902d94212f592fe2e0999e5de8dcce47499",
+    "flat.json": "bfcbbc8135a8af109b072773820fc3957c4d4b381c9a5b97c737b86f7d47afb1",
+    "rules.json": "ef6336f0b39d7f31527406f070ff45124bf8613721d09792710aaec3a54e750b",
+    "git.yaml": "109bbc79feae219c937d3b049b70efecd9a5b715caeb514810629d457c1f5903",
+    "many.yaml": "b8383fe395e8d699b1841e0825d2fb87094f5fb16ec8195b183df076da68d0e2",
+    "single.yaml": "d8941e2727a97fb3be9597f9a99aa3552ada3cbe86fa6a473bef77735df55b5f",
+    "git.json": "50b65e573894662029e6c39dd4873a78026527f4a1e2c3d01c7691ddc3030c10",
+    "traversal.json": "6e83561eae4c7c2654d6bf6654cc15d7b8aa0ffd276edef4c3f6deb6cca237ec"
+  },
+  "scratch_end_bytes": 23215361,
+  "elapsed_ms": 33355.718125,
+  "summary": {
+    "plan": {
+      "v9": {
+        "n": 2,
+        "p50": 138.0174585,
+        "p95": 170.948167
+      },
+      "control": {
+        "n": 2,
+        "p50": 133.5477085,
+        "p95": 217.972125
+      },
+      "release": {
+        "n": 2,
+        "p50": 149.28525050000002,
+        "p95": 247.273042
+      }
+    },
+    "fresh": {
+      "v9": {
+        "n": 2,
+        "p50": 105.22133299999999,
+        "p95": 106.212583
+      },
+      "control": {
+        "n": 2,
+        "p50": 79.638229,
+        "p95": 81.445666
+      },
+      "release": {
+        "n": 2,
+        "p50": 118.743729,
+        "p95": 127.376667
+      }
+    },
+    "verify": {
+      "v9": {
+        "n": 2,
+        "p50": 695.7084795000001,
+        "p95": 761.579959
+      },
+      "control": {
+        "n": 2,
+        "p50": 439.721396,
+        "p95": 500.426084
+      },
+      "release": {
+        "n": 2,
+        "p50": 333.0557915,
+        "p95": 334.006625
+      }
+    },
+    "repeat": {
+      "v9": {
+        "n": 2,
+        "p50": 105.49083350000001,
+        "p95": 105.668542
+      },
+      "control": {
+        "n": 2,
+        "p50": 50.591083499999996,
+        "p95": 51.114084
+      },
+      "release": {
+        "n": 2,
+        "p50": 73.27672899999999,
+        "p95": 73.492875
+      }
+    },
+    "uninstall": {
+      "v9": {
+        "n": 2,
+        "p50": 68.267188,
+        "p95": 68.498792
+      },
+      "control": {
+        "n": 2,
+        "p50": 22.630312500000002,
+        "p95": 22.852041
+      },
+      "release": {
+        "n": 2,
+        "p50": 22.512895999999998,
+        "p95": 22.788042
+      }
+    },
+    "startup": {
+      "v9": {
+        "n": 2,
+        "p50": 70.24375,
+        "p95": 100.56325
+      },
+      "control": {
+        "n": 2,
+        "p50": 41.133417,
+        "p95": 70.566
+      },
+      "release": {
+        "n": 2,
+        "p50": 40.742396,
+        "p95": 70.079292
+      }
+    },
+    "pick": {
+      "v9": {
+        "n": 2,
+        "p50": 208.0156665,
+        "p95": 298.841625
+      },
+      "control": {
+        "n": 2,
+        "p50": 104.17866649999999,
+        "p95": 135.46275
+      },
+      "release": {
+        "n": 2,
+        "p50": 103.145292,
+        "p95": 131.619
+      }
+    },
+    "alert-stub": {
+      "v9": {
+        "n": 2,
+        "p50": 110.5465835,
+        "p95": 147.7085
+      },
+      "control": {
+        "n": 2,
+        "p50": 61.8580835,
+        "p95": 91.540167
+      },
+      "release": {
+        "n": 2,
+        "p50": 61.2906875,
+        "p95": 90.139833
+      }
+    },
+    "report": {
+      "v9": {
+        "n": 2,
+        "p50": 44.349228999999994,
+        "p95": 45.180958
+      },
+      "control": {
+        "n": 2,
+        "p50": 12.2911665,
+        "p95": 12.919375
+      },
+      "release": {
+        "n": 2,
+        "p50": 11.426979500000002,
+        "p95": 11.600167
+      }
+    },
+    "report-many": {
+      "v9": {
+        "n": 2,
+        "p50": 101.84704149999999,
+        "p95": 102.351458
+      },
+      "control": {
+        "n": 2,
+        "p50": 12.793583,
+        "p95": 13.497375
+      },
+      "release": {
+        "n": 2,
+        "p50": 12.106417,
+        "p95": 12.263125
+      }
+    },
+    "gate-preview": {
+      "v9": {
+        "n": 2,
+        "p50": 96.383437,
+        "p95": 128.163791
+      },
+      "control": {
+        "n": 2,
+        "p50": 42.7083545,
+        "p95": 73.202667
+      },
+      "release": {
+        "n": 2,
+        "p50": 42.941812500000005,
+        "p95": 73.514542
+      }
+    },
+    "report-git": {
+      "v9": {
+        "n": 2,
+        "p50": 504.36964550000005,
+        "p95": 515.923166
+      },
+      "control": {
+        "n": 2,
+        "p50": 201.87075,
+        "p95": 205.789833
+      },
+      "release": {
+        "n": 2,
+        "p50": 197.014729,
+        "p95": 200.024833
+      }
+    },
+    "installed-policy": {
+      "v9": {
+        "n": 2,
+        "p50": 85.0897295,
+        "p95": 114.9745
+      },
+      "control": {
+        "n": 2,
+        "p50": 43.479645500000004,
+        "p95": 72.360166
+      },
+      "release": {
+        "n": 2,
+        "p50": 43.573958499999996,
+        "p95": 73.647292
+      }
+    },
+    "installed-report": {
+      "v9": {
+        "n": 2,
+        "p50": 84.050625,
+        "p95": 114.45125
+      },
+      "control": {
+        "n": 2,
+        "p50": 43.0007915,
+        "p95": 71.999791
+      },
+      "release": {
+        "n": 2,
+        "p50": 45.2010625,
+        "p95": 76.943375
+      }
+    },
+    "installed-pick": {
+      "v9": {
+        "n": 2,
+        "p50": 160.40633350000002,
+        "p95": 187.20925
+      },
+      "control": {
+        "n": 2,
+        "p50": 103.142188,
+        "p95": 133.879042
+      },
+      "release": {
+        "n": 2,
+        "p50": 110.48012500000002,
+        "p95": 144.623667
+      }
+    },
+    "installed-append": {
+      "v9": {
+        "n": 2,
+        "p50": 129.3556245,
+        "p95": 135.207416
+      },
+      "control": {
+        "n": 2,
+        "p50": 85.2911665,
+        "p95": 86.674375
+      },
+      "release": {
+        "n": 2,
+        "p50": 84.9702085,
+        "p95": 85.501417
+      }
+    },
+    "append-to-recall": {
+      "release": {
+        "n": 2,
+        "p50": 259.002229,
+        "p95": 259.8665
+      }
+    },
+    "status": {
+      "release": {
+        "n": 2,
+        "p50": 74.1513125,
+        "p95": 85.116208
+      }
+    },
+    "recall": {
+      "release": {
+        "n": 2,
+        "p50": 65.3307085,
+        "p95": 66.357
+      }
+    },
+    "from-main-historical-verify": {
+      "release": {
+        "n": 2,
+        "p50": 663.1117085000001,
+        "p95": 729.510042
+      }
+    },
+    "from-main-plan": {
+      "release": {
+        "n": 2,
+        "p50": 210.8236455,
+        "p95": 224.616416
+      }
+    },
+    "from-main-upgrade": {
+      "release": {
+        "n": 2,
+        "p50": 365.5959375,
+        "p95": 412.798125
+      }
+    },
+    "from-main-verify": {
+      "release": {
+        "n": 2,
+        "p50": 343.384708,
+        "p95": 348.679125
+      }
+    },
+    "from-main-rollback-plan": {
+      "release": {
+        "n": 2,
+        "p50": 200.158979,
+        "p95": 203.777625
+      }
+    },
+    "from-main-rollback": {
+      "release": {
+        "n": 2,
+        "p50": 213.445271,
+        "p95": 222.994542
+      }
+    },
+    "from-main-restored-verify": {
+      "release": {
+        "n": 2,
+        "p50": 357.81545800000004,
+        "p95": 364.554958
+      }
+    },
+    "from-v9-historical-verify": {
+      "release": {
+        "n": 2,
+        "p50": 646.1268749999999,
+        "p95": 660.313458
+      }
+    },
+    "from-v9-plan": {
+      "release": {
+        "n": 2,
+        "p50": 225.2583535,
+        "p95": 226.869791
+      }
+    },
+    "from-v9-upgrade": {
+      "release": {
+        "n": 2,
+        "p50": 335.374771,
+        "p95": 341.635084
+      }
+    },
+    "from-v9-verify": {
+      "release": {
+        "n": 2,
+        "p50": 345.613521,
+        "p95": 350.659959
+      }
+    },
+    "from-v9-rollback-plan": {
+      "release": {
+        "n": 2,
+        "p50": 207.34493750000001,
+        "p95": 210.239667
+      }
+    },
+    "from-v9-rollback": {
+      "release": {
+        "n": 2,
+        "p50": 236.5620835,
+        "p95": 247.556125
+      }
+    },
+    "from-v9-restored-verify": {
+      "release": {
+        "n": 2,
+        "p50": 405.5220835,
+        "p95": 407.79575
+      }
+    },
+    "interrupted": {
+      "release": {
+        "n": 2,
+        "p50": 86.5053125,
+        "p95": 90.858334
+      }
+    },
+    "recover-uninstall": {
+      "release": {
+        "n": 2,
+        "p50": 21.925562499999998,
+        "p95": 22.196958
+      }
+    },
+    "recover-plan": {
+      "release": {
+        "n": 2,
+        "p50": 53.352916500000006,
+        "p95": 53.998541
+      }
+    },
+    "recover-install": {
+      "release": {
+        "n": 2,
+        "p50": 102.00079199999999,
+        "p95": 106.562
+      }
+    },
+    "recover-verify": {
+      "release": {
+        "n": 2,
+        "p50": 333.4922505,
+        "p95": 334.409417
+      }
+    },
+    "outage": {
+      "release": {
+        "n": 2,
+        "p50": 244.49535450000002,
+        "p95": 249.069792
+      }
+    },
+    "restored": {
+      "release": {
+        "n": 2,
+        "p50": 57.238937500000006,
+        "p95": 57.679875
+      }
+    },
+    "timeout": {
+      "release": {
+        "n": 2,
+        "p50": 2677.3251250000003,
+        "p95": 2687.245375
+      }
+    },
+    "timeout-retry": {
+      "release": {
+        "n": 2,
+        "p50": 50.701146,
+        "p95": 50.745542
+      }
+    }
+  }
+}

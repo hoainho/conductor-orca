@@ -71,12 +71,17 @@ def score(client,mode,original):
                 return dict(status='incomplete',reason='translation failed',side=side)
             inputs['vi'],inputs['mix']=translated[:4],translated[4:]
         texts=[s for group in inputs.values() for s in group]
-        result=client.english(texts)
+        try:
+            result=client.english(texts)
+        except (RuntimeError,sp.TimeoutExpired):
+            return dict(status='incomplete',reason='English sentence vector unavailable',side=side)
         profile=f'{mode}-apple-en-512-r{result["revision"]}'
         matrices[side]=(profile,{key:[result['vectors'][s] for s in seq] for key,seq in inputs.items()})
         normalized[side]=inputs
     dp,docs=matrices[0]
     qp,queries=matrices[1]
+    if dp!=qp:
+        return dict(status='incomplete',reason='model changed between document and query')
     outcomes={}
     for d,q in [('en','en'),('vi','vi'),('mix','mix'),('vi','en'),('en','vi'),('mix','vi')]:
         metrics=evaluate(docs[d],queries[q],dp,qp)
@@ -102,7 +107,11 @@ def main():
         for mode in ('high','low'):
             if data[mode].get('translations'):
                 data[mode+'_bridge']=score(client,mode,original)
+        data['translation_path_ran']=any(data.get(key,{}).get('status')=='ran'
+                                           for key in ['high_bridge','low_bridge'])
         print(json.dumps(data,indent=2,ensure_ascii=False))
+        if not data['translation_path_ran']:
+            sys.exit(3)
 
 
 if __name__=='__main__':

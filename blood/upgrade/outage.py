@@ -55,7 +55,7 @@ read -r action
             t.call(ledger,'-',data=json.dumps(dict(row(11),outcome='failed')))
             start=time.monotonic()
             before=snapshot(mark/'state')
-            reply=t.call(t.cmd,'verify',*opts,code=(1,2,3),readonly=True)
+            reply=t.call(t.cmd,'verify',*opts,code=1,deny=f'(deny file-write* (subpath "{project}"))')
             time.sleep(max(0,55-(time.monotonic()-start)))
             assert vectors()==1 and snapshot(mark/'state')==before
         delay=time.monotonic()-start
@@ -65,7 +65,8 @@ read -r action
         elapsed=time.monotonic()-resume
         assert until(ok)
         status=t.call(t.cmd,'plan',*opts,'--status',readonly=True,code=(0,1,2))
-        verified=t.call(t.cmd,'verify',*opts,readonly=True,code=(0,1,2))
+        verified=t.call(t.cmd,'verify',*opts,deny=f'(deny file-write* (subpath "{project}"))')
+        assert recovered and verified['verdict']=='pass' and status['memory']['embedded']==2
         assert snapshot(mark/'state')==before
         return dict(binary=digest(binary),outage_s=delay,automatic=recovered,reconnect_to_vector_s=elapsed if recovered else None,
             offline_verify=reply['verdict'],state_unchanged=True,online_verify=verified['verdict'],status=status.get('memory'))

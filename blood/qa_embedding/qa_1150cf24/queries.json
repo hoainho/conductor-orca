@@ -1,0 +1,84 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "profile": "apple-lexical-en1-vi-hf1",
+  "translation": "installed only",
+  "downloads": false,
+  "installed": {
+    "rc": 0,
+    "verdict": "installed",
+    "ms": 6365.55,
+    "error": "",
+    "memory": {
+      "model": "apple-en-512-r1",
+      "preprocessing": "apple-lexical-en1-vi-hf1",
+      "supported_language": "en, vi via installed translation",
+      "stored_model_label": "unverified",
+      "discovered": 4,
+      "eligible": 4,
+      "indexed": 4,
+      "embedded": 4,
+      "excluded": 0,
+      "reasons": {
+        "unsafe_or_invalid": 0,
+        "private_or_unknown_files": 0,
+        "duplicates": 0
+      },
+      "pending": 0,
+      "failed": 0,
+      "new_documents": 4,
+      "new_vectors": 4,
+      "pending_task_records": 0,
+      "nearest": null,
+      "local_vectors": 4,
+      "server_embedded": 4,
+      "server_check": "vsearch"
+    }
+  },
+  "min_document_cosine": 0.9999999786798266,
+  "observations": [
+    {
+      "phrase": "hoàn phí",
+      "normalized": "refund of fees",
+      "provider_dimensions": 768,
+      "zero_padded": true,
+      "max_error": 0.0,
+      "local_score_error": 1.6653345369377348e-15,
+      "local_is_max": true,
+      "server_is_max": true,
+      "server_score_error": 4.0003472023819597e-07
+    },
+    {
+      "phrase": "phục hồi dữ liệu",
+      "normalized": "data recovery",
+      "provider_dimensions": 768,
+      "zero_padded": true,
+      "max_error": 0.0,
+      "local_score_error": 7.216449660063518e-16,
+      "local_is_max": true,
+      "server_is_max": true,
+      "server_score_error": 8.746855564290001e-07
+    },
+    {
+      "phrase": "Tìm chỗ ngồi trên tàu",
+      "normalized": "Find a seat on the train",
+      "provider_dimensions": 768,
+      "zero_padded": true,
+      "max_error": 0.0,
+      "local_score_error": 4.996003610813204e-16,
+      "local_is_max": true,
+      "server_is_max": true,
+      "server_score_error": 3.3939255201231866e-06
+    },
+    {
+      "phrase": "rail travel",
+      "normalized": "rail travel",
+      "provider_dimensions": 768,
+      "zero_padded": true,
+      "max_error": 0.0,
+      "local_score_error": 4.440892098500626e-16,
+      "local_is_max": true,
+      "server_is_max": true,
+      "server_score_error": 1.4058556814244838e-05
+    }
+  ]
+}

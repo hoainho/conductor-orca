@@ -83,7 +83,7 @@ fn upgrade_apply(site:Installation,c:Cli,mark:std.os.DirFd,dry:bool) -> Reply ne
     }
     if !dry && !complete {
         try { upgrade_flip(u,mark,rollback)? }
-        catch { _=>return install_reply(5,["schema_version","1","command",q("install"),"verdict",q("interrupted"),
+        catch { Problem { .. } | std.sys.IoError { .. } | std.os.Errno { .. }=>return install_reply(5,["schema_version","1","command",q("install"),"verdict",q("interrupted"),
             "recovery",q("Keep writers stopped. Rerun this command or use --rollback-to with the original checkout.")]) }
     }
     let verdict=if complete { "unchanged" } else if dry { "planned" } else if rollback { "rolled_back" } else { "installed" }

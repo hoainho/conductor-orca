@@ -1,0 +1,518 @@
+{
+  "binary": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+  "frozen_sha256": "ad9dee6a05978d79589d916197085ac00fce3b3aba887b2191d5f29d3c1ae76b",
+  "before": {
+    "en_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.13270664181953373,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.044965512874165836,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.22557578862007688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.023256050698605923,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Keywords · astronomer, focus, telescope, distant, galaxy. Task outcome. The implement task was accepted.",
+        "49": "Keywords · tailor, shorten, sleeve, wool, jacket. Task outcome. The implement task was accepted.",
+        "73": "Keywords · orchestra, rehearse, symphony, conductor. Task outcome. The implement task was accepted.",
+        "81": "Keywords · artisan, shape, wet, clay, fire, kiln. Task outcome. The implement task was accepted."
+      }
+    },
+    "en_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.13270664181953373,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.044965512874165836,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.22557578862007688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.023256050698605923,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Keywords · astronomer, focus, telescope, distant, galaxy. Task outcome. The implement task was accepted.",
+        "49": "Keywords · tailor, shorten, sleeve, wool, jacket. Task outcome. The implement task was accepted.",
+        "73": "Keywords · orchestra, rehearse, symphony, conductor. Task outcome. The implement task was accepted.",
+        "81": "Keywords · artisan, shape, wet, clay, fire, kiln. Task outcome. The implement task was accepted."
+      }
+    },
+    "vi_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.06598919951710602,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.030774309884005646,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.14319715667031874,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.08199012709419673,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, use, telescope, observe, milky, way, galaxy. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · conductor, lead, orchestra, rehearsal. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · clay, artist, put, kiln, fire. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, cut, sleeve, wool, coat, short. Công việc đã được chấp nhận."
+      }
+    },
+    "vi_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.06598919951710602,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.030774309884005646,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.14319715667031874,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.08199012709419673,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, use, telescope, observe, milky, way, galaxy. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · conductor, lead, orchestra, rehearsal. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · clay, artist, put, kiln, fire. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, cut, sleeve, wool, coat, short. Công việc đã được chấp nhận."
+      }
+    },
+    "mix_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.09246170508913543,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.06281603504642752,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.2327249119483391,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.11082606481863688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, point, telescope, distant, galaxy. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, shorten, jacket, sleeve. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · orchestra, rehearse, symphony. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · wet, clay, artist, knead, fire. Công việc đã được chấp nhận."
+      }
+    },
+    "mix_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.09246170508913543,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.06281603504642752,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.2327249119483391,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.11082606481863688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, point, telescope, distant, galaxy. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, shorten, jacket, sleeve. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · orchestra, rehearse, symphony. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · wet, clay, artist, knead, fire. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "after": {
+    "en_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.13270664181953373,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.044965512874165836,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.22557578862007688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.023256050698605923,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Keywords · astronomer, focus, telescope, distant, galaxy. Task outcome. The implement task was accepted.",
+        "49": "Keywords · tailor, shorten, sleeve, wool, jacket. Task outcome. The implement task was accepted.",
+        "73": "Keywords · orchestra, rehearse, symphony, conductor. Task outcome. The implement task was accepted.",
+        "81": "Keywords · artisan, shape, wet, clay, fire, kiln. Task outcome. The implement task was accepted."
+      }
+    },
+    "en_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.13270664181953373,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.044965512874165836,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.22557578862007688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.023256050698605923,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Keywords · astronomer, focus, telescope, distant, galaxy. Task outcome. The implement task was accepted.",
+        "49": "Keywords · tailor, shorten, sleeve, wool, jacket. Task outcome. The implement task was accepted.",
+        "73": "Keywords · orchestra, rehearse, symphony, conductor. Task outcome. The implement task was accepted.",
+        "81": "Keywords · artisan, shape, wet, clay, fire, kiln. Task outcome. The implement task was accepted."
+      }
+    },
+    "vi_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.06598919951710602,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.030774309884005646,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.14319715667031874,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.08199012709419673,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, use, telescope, observe, milky, way, galaxy. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · conductor, lead, orchestra, rehearsal. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · clay, artist, put, kiln, fire. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, cut, sleeve, wool, coat, short. Công việc đã được chấp nhận."
+      }
+    },
+    "vi_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.06598919951710602,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.030774309884005646,
+          "keyword_hits": 0,
+          "verdict": "wrong"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.14319715667031874,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.08199012709419673,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, use, telescope, observe, milky, way, galaxy. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · conductor, lead, orchestra, rehearsal. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · clay, artist, put, kiln, fire. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, cut, sleeve, wool, coat, short. Công việc đã được chấp nhận."
+      }
+    },
+    "mix_a": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.09246170508913543,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.06281603504642752,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.2327249119483391,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.11082606481863688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, point, telescope, distant, galaxy. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, shorten, jacket, sleeve. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · orchestra, rehearse, symphony. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · wet, clay, artist, knead, fire. Công việc đã được chấp nhận."
+      }
+    },
+    "mix_b": {
+      "safe": true,
+      "unchanged": true,
+      "results": {
+        "26": {
+          "server": "26",
+          "conductor": "26",
+          "margin": 0.09246170508913543,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "49": {
+          "server": "49",
+          "conductor": "49",
+          "margin": 0.06281603504642752,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "73": {
+          "server": "73",
+          "conductor": "73",
+          "margin": 0.2327249119483391,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        },
+        "81": {
+          "server": "81",
+          "conductor": "81",
+          "margin": 0.11082606481863688,
+          "keyword_hits": 0,
+          "verdict": "unique"
+        }
+      },
+      "distinct_vectors": 4,
+      "contents": {
+        "26": "Chủ đề (EN) · astronomer, point, telescope, distant, galaxy. Công việc đã được chấp nhận.",
+        "49": "Chủ đề (EN) · tailor, shorten, jacket, sleeve. Công việc đã được chấp nhận.",
+        "73": "Chủ đề (EN) · orchestra, rehearse, symphony. Công việc đã được chấp nhận.",
+        "81": "Chủ đề (EN) · wet, clay, artist, knead, fire. Công việc đã được chấp nhận."
+      }
+    }
+  },
+  "counts": {
+    "unique": 11,
+    "ambiguous": 0,
+    "incomplete": 0,
+    "wrong": 1,
+    "keyword_overlap": 0,
+    "unsafe": 0
+  },
+  "passed": false,
+  "verified_sha256": {
+    "nano-brain": "40d2a06670a0382f5795949a8194882efaad753949eedf8870ef237cebc92cae",
+    "pg/bin/postgres": "f38a85100bdf36dcaa218e0a533bfc7131d75b5f703ead9d1c2475a47e82af6d",
+    "pg/bin/psql": "95b224e050395f7da095482fff3e115c75bf689362395611080f546a523a71c7",
+    "native-bin/conductor-install": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "libexec/conductor-memory": "1150cf247c713c24d6f0ae07a4bb06383c3bbe743d2c44b99f93d61d08e0dc13",
+    "bin/conductor-install": "1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9",
+    "docs/blood-upgrade.md": "d1e8a50c3241839941b43c1c3db8ea7c8bd28be0beb499b83c602f1e6ce76c33"
+  }
+}

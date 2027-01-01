@@ -9,6 +9,14 @@ This is a local rehearsal with synthetic projects. It exercises actual historica
 
 ## Current result on 2027-01-01
 
+[Build 1150cf24 migration and newer-pin eligibility](1150cf24.md) passed 30 frozen executions, two guide walkthroughs and four additional reinstall cases. The genuine newer PR 10 installation was safely refused, but its diagnostic gave no recovery action.
+
+## Earlier build cb97470a
+
+[Build cb97470a and shipped guide verification](cb97470a.md) passed all 30 requested executions and both additional offline rollback walkthroughs. A detached refresh can briefly keep the project busy after a successful append. Wait for it to finish before retrying rollback preview.
+
+## Earlier build 3da4e6d0
+
 **Use separate checkouts.** The [queue-enabled suite](final-3da4.json) passed 26 checks, failed 0 and blocked 0. The [prerequisite suite](negative-3da4.json) passed 4 checks, failed 0 and blocked 0. Both exited 0. Two no-endpoint checks occur in both suites. There are 28 distinct checks. Eight Python-denied fixture verifies passed. All 12 cases that independently confirmed server vectors recorded a minimum matching cosine of 1. The queue reported capacity 10000, healthy PostgreSQL and the local Ollama-compatible provider. All private services were stopped.
 
 The release was `/private/tmp/cb-upgrade-check-txvru9tz/release`. The installer and memory provider both hashed to `3da4e6d021708c9f689dc8e9ae3daf3421d13b516cc6f5dec8dbd7413c651d09`. The installer shim hashed to `1911d11532515d3bb97a2482d9698692791a0ae43bb29f586c07e7d4b3c5ecc9`. The release is an overlay on v9. Its base commit alone cannot identify its contents. The receipts list the 397-file digest and dependency hashes.
