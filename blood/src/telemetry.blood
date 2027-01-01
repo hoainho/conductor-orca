@@ -1,0 +1,65 @@
+namespace conductor
+
+priv fn width(n: u64) -> u64 {
+    let v = n
+    let count: u64 = 1
+    while v > 127 {
+        v /= 128
+        count += 1
+    }
+    count
+}
+
+priv fn put_size(n: u64, mut buf: [u8]) -> u64 {
+    let v = n
+    let at: u64 = 0
+    while v > 127 {
+        buf[at] = ((v%128)+128).to_u8()
+        at += 1
+        v /= 128
+    }
+    buf[at] = v.to_u8()
+    at+1
+}
+
+// Assemble an ordered sequence of OTLP KeyValue messages. Key bytes and
+// typed AnyValue bytes are supplied in pairs. Only the Resource and Span
+// repeated field numbers are accepted. Return encoded length plus one.
+@export("conductor_attributes")
+pub fn attributes(data: [u8], sizes: [u64], field: u8, mut out: [u8]) -> u64 {
+    if (field != 1 && field != 9) || sizes.len()%2 != 0 { return 0 }
+    let start: u64 = 0
+    let at: u64 = 0
+    for i in 0..(sizes.len()/2) {
+        let key = sizes[2*i]
+        let value = sizes[2*i+1]
+        if key > data.len()-start || value > data.len()-start-key { return 0 }
+        let size = 2+width(key)+key+width(value)+value
+        if 1+width(size)+size > out.len()-at { return 0 }
+        out[at] = field*8+2
+        at += 1
+        at += put_size(size,mut out[at..])
+        out[at] = 10
+        at += 1
+        at += put_size(key,mut out[at..])
+        for j in 0..key { out[at+j] = data[start+j] }
+        at += key
+        start += key
+        out[at] = 18
+        at += 1
+        at += put_size(value,mut out[at..])
+        for j in 0..value { out[at+j] = data[start+j] }
+        at += value
+        start += value
+    }
+    if start == data.len() { at+1 } else { 0 }
+}
+
+test "nested protobuf sizes" {
+    let out = Vec.filled<u8>(9,0)
+    assert attributes([97,16,1],[1,2],9,mut out) == 10
+    assert out[0] == 74 && out[1] == 7 && out[2] == 10 && out[4] == 97 && out[5] == 18
+    assert put_size(16384,mut out) == 3
+    assert out[0] == 128 && out[1] == 128 && out[2] == 1
+    assert attributes([97,16,1],[1,3],1,mut out) == 0
+}

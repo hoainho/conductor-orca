@@ -1,0 +1,603 @@
+--- a/conductor_orca/alias.py
++++ b/conductor_orca/alias.py
+@@ -60,13 +60,10 @@
+ 
+ def parse_ssh_host(url):
+     """Host of an ssh remote (scp-like or ssh://), else None."""
+-    m = re.match(r"^ssh://(?:[^@/]+@)?([^/:]+)", url)
+-    if m:
+-        return m.group(1)
+-    m = re.match(r"^(?:[^@/\s]+@)?([^/:\s]+):(?!//)", url)
+-    if m and "://" not in url:
+-        return m.group(1)
+-    return None
++    from array import array
++    from . import _native
++    bounds = _native.host(array("I", map(ord, url)).tobytes())
++    return url[slice(*bounds)] if bounds else None
+ 
+ 
+ def url_owner(url, name, profile):
+--- a/conductor_orca/devin.py
++++ b/conductor_orca/devin.py
+@@ -5,7 +5,6 @@
+ import os
+ from pathlib import Path
+ import re
+-import sqlite3
+ 
+ WEEKLY = "devin:quota:weekly"
+ LIVE_MAX_AGE = 15 * 60  # OMP 19.4.7 defaults to a 5 minute refresh
+@@ -56,6 +55,7 @@
+     path = _store()
+     if path is None or not path.is_file():
+         return {}, {}
++    import sqlite3
+     try:
+         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+             rows = db.execute("""
+@@ -81,6 +81,7 @@
+ 
+ 
+ def _history(db, now):
++    import sqlite3
+     try:
+         columns = {row[1] for row in db.execute("PRAGMA table_info(usage_history)")}
+         account = "account_id" if "account_id" in columns else "NULL"
+--- a/conductor_orca/disk_gc.py
++++ b/conductor_orca/disk_gc.py
+@@ -221,24 +221,12 @@
+ 
+ 
+ def status_paths(raw):
+-    if not raw:
+-        return []
+-    if not raw.endswith(b"\0"):
+-        raise Unverified("incomplete Git status")
+-    result = []
+-    fields = iter(raw[:-1].split(b"\0"))
+-    for field in fields:
+-        if len(field) < 4 or field[2:3] != b" ":
+-            raise Unverified("invalid Git status")
+-        if b"U" in field[:2] or field[:2] in (b"AA", b"DD"):
+-            raise Unverified("unmerged Git changes")
+-        result.append(field[3:])
+-        if b"R" in field[:2] or b"C" in field[:2]:
+-            source = next(fields, None)
+-            if not source:
+-                raise Unverified("incomplete Git rename or copy")
+-            result.append(source)
+-    return result
++    from . import _native
++    result = _native.status(raw)
++    if isinstance(result, int):
++        raise Unverified(("incomplete Git status", "invalid Git status", "unmerged Git changes",
++                          "incomplete Git rename or copy")[result-1])
++    return result[:-1].split(b"\0") if result else []
+ 
+ 
+ def artifact(path):
+--- a/conductor_orca/dispatch.py
++++ b/conductor_orca/dispatch.py
+@@ -181,28 +181,30 @@
+ 
+ def _accept_route(route, status, output):
+     """The route to start, or the reason no worker may start."""
+-    if isinstance(route, dict):
+-        reasons = route.get("refusal_reasons")
+-        if status == 3 and route.get("role") in ("review", "verify") and (
+-                "cross_family_impossible" in (route.get("escalation_reasons") or ())):
++    from . import _native
++    present = isinstance(route, dict)
++    data = route if present else {}
++    reasons = data.get("refusal_reasons")
++    review_failed = status == 3 and data.get("role") in ("review", "verify")
++    escalation = data.get("escalation_reasons") or ()
++    action = _native.dispatch(present, not status, review_failed,
++                              review_failed and "cross_family_impossible" in escalation,
++                              status == model_route.EXIT_NEEDS_SPLIT and model_route.CONTEXT_LIMIT in (reasons or ()),
++                              reasons, status in (0, ESCALATE), data.get("escalate_to") == "owner")
++    if action == 3:
++        raise DispatchError("needs_split: no eligible route fits the task context", status, route=route, output=output)
++    if action in (2, 4):
++        print(output, end="")
++        if action == 2:
+             reasons = ["cross_family_impossible"]
+-        if status == model_route.EXIT_NEEDS_SPLIT and model_route.CONTEXT_LIMIT in (reasons or ()):
+-            raise DispatchError("needs_split: no eligible route fits the task context", status, route=route,
+-                                output=output)
+-        if reasons:
+-            print(output, end="")
+-            raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
+-        target = route.get("escalate_to")
+-        if status in (0, ESCALATE) and target == "owner":
+-            print(output, end="")
+-            if model_route.REPAIR_LIMIT in (route.get("escalation_reasons") or ()):
+-                guidance = model_route.REPAIR_STOP
+-            else:
+-                guidance = model_route.OWNER_INSTRUCTIONS
+-            raise DispatchError(f"no worker started; {guidance}", ESCALATE)
+-    if status:
++        raise DispatchError("no worker started; correct route inputs or policy: " + ", ".join(reasons))
++    if action == 5:
++        print(output, end="")
++        guidance = model_route.REPAIR_STOP if model_route.REPAIR_LIMIT in escalation else model_route.OWNER_INSTRUCTIONS
++        raise DispatchError(f"no worker started; {guidance}", ESCALATE)
++    if action == 6:
+         raise DispatchError(f"model-route failed (exit {status})")
+-    if not isinstance(route, dict):
++    if action == 7:
+         raise DispatchError("model-route returned no route")
+     return route
+ 
+--- a/conductor_orca/glue.py
++++ b/conductor_orca/glue.py
+@@ -158,24 +158,8 @@
+ def json_depth_ok(raw, limit=None):
+     """True if bracket nesting (outside strings) never exceeds `limit`. Cheap O(n) scan; run BEFORE json.loads."""
+     limit = MAX_JSON_DEPTH if limit is None else limit
+-    depth, in_str, esc = 0, False, False
+-    for ch in raw:
+-        if in_str:
+-            if esc:
+-                esc = False
+-            elif ch == "\\":
+-                esc = True
+-            elif ch == '"':
+-                in_str = False
+-        elif ch == '"':
+-            in_str = True
+-        elif ch in "[{":
+-            depth += 1
+-            if depth > limit:
+-                return False
+-        elif ch in "]}":
+-            depth -= 1
+-    return True
++    from . import _blood
++    return _blood.depth(raw, limit)
+ 
+ 
+ def _json_groups(raw):
+--- a/conductor_orca/install.py
++++ b/conductor_orca/install.py
+@@ -379,20 +379,22 @@
+     for ent in desired:
+         have = _state(_safe_join(target, ent["path"]))
+         recorded = owned.get(ent["path"], [])
+-        if have is None:
+-            actions.append((ent, "create"))
+-        elif ent["kind"] == "dir":
+-            if have["kind"] != "dir":
+-                conflicts.append("%s exists and is not a directory" % ent["path"])
+-            else:
+-                actions.append((ent, "ok"))
+-        elif not recorded:
++        from . import _native
++        directory = ent["kind"] == "dir"
++        inspect = have is not None and not directory and recorded
++        ours = inspect and _ours(ent["path"], have, configs)
++        moved = (inspect and not ours and ent["path"] == TOOLKIT_LINK and have["kind"] == "symlink"
++                 and any(_same(have, r) for r in recorded))
++        code = _native.install(have is None, directory, have is not None and have["kind"] == "dir",
++                               recorded, ours, moved, (ours or moved) and _same(have, ent))
++        if code == 4:
++            conflicts.append("%s exists and is not a directory" % ent["path"])
++        elif code == 5:
+             conflicts.append("%s exists and was not written by conductor-install" % ent["path"])
+-        elif not (_ours(ent["path"], have, configs) or
+-                  (ent["path"] == TOOLKIT_LINK and have["kind"] == "symlink" and any(_same(have, r) for r in recorded))):
++        elif code == 6:
+             conflicts.append("%s is not what conductor-install wrote (modified); not overwriting it, delete it by hand to let install replace it" % ent["path"])
+         else:
+-            actions.append((ent, "ok" if _same(have, ent) else "update"))
++            actions.append((ent, ("create", "ok", "update")[code-1]))
+     if conflicts:
+         raise Refused("; ".join(conflicts))
+     return actions
+@@ -676,11 +678,11 @@
+ def routing_mode(deps, trusted_overrides=False):
+     """`real`: nothing overridden. `attested-override`: overrides the caller vouched for with --trust-override (never
+     a toolkit fixture). `rehearsal`: any fixture, or any override nobody vouched for. Only the first two may be ready."""
+-    if any(d["fixture"] for d in deps):
+-        return "rehearsal"
+-    if any(d["overridden"] for d in deps):
+-        return "attested-override" if trusted_overrides else "rehearsal"
+-    return "real"
++    from . import _native
++    fixture = any(d["fixture"] for d in deps)
++    overridden = not fixture and any(d["overridden"] for d in deps)
++    code = _native.mode(fixture, overridden, trusted_overrides)
++    return ("rehearsal", "attested-override", "real")[code-1]
+ 
+ 
+ def _dep_detail(d):
+--- a/conductor_orca/ledger.py
++++ b/conductor_orca/ledger.py
+@@ -201,22 +201,23 @@
+ 
+ 
+ def _check_result(current, value):
++    from . import _blood
+     replaces = value.get("replaces_line")
+-    if current is None:
+-        if replaces is not None:
+-            raise LedgerError("no final outcome to replace for this dispatch")
+-        return None
+-    number, previous = current
+-    same_evidence = previous.get("result_evidence") == value["result_evidence"]
+-    if replaces is None:
+-        if previous["outcome"] == value["outcome"] and same_evidence:
+-            return previous
++    number, previous = current if current is not None else (None, None)
++    action = _blood.result(previous is not None, replaces is not None, replaces == number,
++                           previous is not None and previous["outcome"] == value["outcome"],
++                           previous is not None and previous.get("result_evidence") == value["result_evidence"])
++    if action == 1:
++        return None
++    if action == 2:
++        return previous
++    if action == 3:
++        raise LedgerError("no final outcome to replace for this dispatch")
++    if action == 4:
+         raise LedgerError(f"dispatch already has a final outcome at line {number}; use --replace {number} with new evidence")
+-    if replaces != number:
++    if action == 5:
+         raise LedgerError(f"current final outcome is at line {number}, not line {replaces}; ledger unchanged")
+-    if same_evidence:
+-        raise LedgerError("replacing a final outcome requires new evidence")
+-    return None
++    raise LedgerError("replacing a final outcome requires new evidence")
+ 
+ 
+ def append_once(path, value):
+--- a/conductor_orca/observer.py
++++ b/conductor_orca/observer.py
+@@ -75,21 +75,9 @@
+ 
+ 
+ def usage_summary(harness, transcripts, account):
+-    totals = Counter()
+-    last = ("", "", None)
+-    switches = 0
+-    signal = None
+-    for path in transcripts:
+-        for route, usage, signal in _usage_rows(harness, path, account):
+-            if last[0] and route != last:
+-                switches += 1
+-            last = route
+-            for public, key in COUNTS[harness].items():
+-                value = usage.get(key)
+-                if type(value) is int and 0 <= value < (1 << 53):
+-                    totals[public] += value
+-    return dict(model_actual=last[0], provider=last[1], account=last[2],
+-                tokens=dict(totals) or None, route_switches=switches, **(signal or {}))
++    from . import _blood
++    rows = (row for path in transcripts for row in _usage_rows(harness, path, account))
++    return _blood.summarize(rows, COUNTS[harness])
+ 
+ 
+ def _option(command, option):
+--- a/conductor_orca/otel.py
++++ b/conductor_orca/otel.py
+@@ -66,13 +66,13 @@
+ 
+ 
+ def _attributes(values, field=1):
+-    encoded = []
++    from array import array
++    from . import _native
++    chunks = []
+     for name, value in values.items():
+-        if value is None:
+-            continue
+-        key_value = _string(1, str(name)) + _bytes(2, _any_value(value))
+-        encoded.append(_bytes(field, key_value))
+-    return b"".join(encoded)
++        if value is not None:
++            chunks.extend((str(name).encode("utf-8"), _any_value(value)))
++    return _native.attributes(b"".join(chunks), array("Q", map(len, chunks)).tobytes(), field)
+ 
+ 
+ LOOPBACK_HOSTS = ("127.0.0.1", "::1")
+--- a/conductor_orca/pack.py
++++ b/conductor_orca/pack.py
+@@ -199,21 +199,20 @@
+ 
+ def render(header, cands, scores, max_bytes, footer_note):
+     order = sorted(range(len(cands)), key=lambda i: -(scores[i] if scores else 0)) if scores else list(range(len(cands)))
+-    keep, dropped = [], 0
++    from . import _blood
+     base = header + "\n"
+     used = len((base + footer_note).encode()) + 200
++    costs = []
+     for i in order:
+         if scores and scores[i] < KEEP_THRESHOLD:
+-            dropped += 1
++            costs.append(0)
+             continue
+         c = cands[i]
+         line = "- **%s**%s — %s `[%s]`\n" % (c["title"], (" (rel %.2f)" % scores[i]) if scores else "", c["text"], c["ref"])
+-        n = len(line.encode()) + 4
+-        if used + n > max_bytes:
+-            dropped += 1
+-            continue
+-        used += n
+-        keep.append(i)
++        costs.append(len(line.encode()) + 4)
++    selected = _blood.budget(costs, max_bytes - used)
++    keep = [i for i, chosen in zip(order, selected) if chosen]
++    dropped = len(order) - len(keep)
+     body = ""
+     for kind, title in SECTIONS:
+         items = [i for i in keep if cands[i]["kind"] == kind]
+--- a/conductor_orca/picker.py
++++ b/conductor_orca/picker.py
+@@ -225,7 +225,8 @@
+                  "exhaustion_mode": bool((quota_mode or {}).get("exhaustion_mode")),
+                  "exhaustion_proven": exhausted, "considered": considered})
+         raise NoChoiceError("no allowed selector for %s (%s)" % (role, details))
+-    selected = sorted(eligible, key=(lambda row: row[2]) if chain_order else (lambda row: row[:3]))[0][3]
++    from . import _blood
++    selected = _blood.pick(eligible, chain_order)
+     remaining = selected["remaining"]
+     quota_text = "unknown" if remaining is None else "%.3f" % remaining
+     reasons = ["role %s resolved from omp modelRoles and fallbacks" % role]
+--- a/conductor_orca/policy.py
++++ b/conductor_orca/policy.py
+@@ -65,22 +65,27 @@
+             continue
+         selector = selectors_of(route)[0]
+         access_provider = provider_of(selector)
+-        if access_provider not in allowed:
++        from . import _blood
++        permitted = access_provider in allowed
++        capability = capabilities.get(access_provider) if permitted else None
++        decision = _blood.policy(permitted, capability is not None,
++                                 capability is not None and role in (capability.get("allowed_roles") or []),
++                                 access_provider == "minimax-code", role == "chore")
++        if decision & 2:
+             _error(errors, "provider_not_allowed",
+                    "profile %s needs role %s but its selector %s uses provider %s outside providers_allowed" %
+                    (profile_name, role, selector, access_provider), profile=profile_name, role=role,
+                    provider=access_provider, selector=selector)
+             continue
+-        capability = capabilities.get(access_provider)
+-        if capability is None:
++        if decision & 4:
+             _error(errors, "unknown_provider", "profile %s allows unknown provider %s" %
+                    (profile_name, access_provider), profile=profile_name, provider=access_provider)
+-        elif role not in (capability.get("allowed_roles") or []):
++        elif decision & 8:
+             _error(errors, "provider_role_forbidden",
+                    "provider %s is routed to role %s for profile %s but allowed_roles excludes it" %
+                    (access_provider, role, profile_name), profile=profile_name, role=role,
+                    provider=access_provider, selector=selector)
+-        if access_provider == "minimax-code" and role != "chore":
++        if decision & 16:
+             _error(errors, "minimax_non_chore", "MiniMax may serve only chore, not %s" % role,
+                    profile=profile_name, role=role, selector=selector)
+ 
+--- a/conductor_orca/profiles.py
++++ b/conductor_orca/profiles.py
+@@ -1,7 +1,6 @@
+ """Safe profile proposal/apply helper. It never creates bots or edits identity/config surfaces."""
+ import json
+ import os
+-import re
+ import shlex
+ import sys
+ import tempfile
+@@ -31,7 +30,8 @@
+ 
+ 
+ def new_profile(name, bot, root, policy_path=None, apply=False):
+-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
++    from . import _native
++    if _native.profile(name.encode("utf-8", "surrogatepass")) != 1:
+         raise ProfileError("profile name must match [a-z0-9][a-z0-9_-]*")
+     if not bot.strip():
+         raise ProfileError("bot name must not be empty")
+--- a/conductor_orca/quota.py
++++ b/conductor_orca/quota.py
+@@ -24,9 +24,7 @@
+ import json
+ import math
+ import os
+-import subprocess
+ import sys
+-import tempfile
+ import time
+ from dataclasses import replace
+ from datetime import datetime, timedelta, timezone
+@@ -350,6 +348,7 @@
+ 
+ def check_exact(selector, rules, *, omp, path, env):
+     """Read-only exact-lane preflight. A provider-wide balance cannot prove selector quota."""
++    import subprocess
+     provider, now = provider_of(selector), now_ts()
+     try:
+         result = subprocess.run([omp, "usage", "--json", "--provider", provider, "--no-extensions"],
+@@ -673,14 +672,8 @@
+ def _row_hard(row, state, rules, floor=None):
+     """`floor` is the sweep floor or an item-201 reserve override reverified for this retry.
+     The sweep's seat-specific minimum is checked separately and cannot be lowered by item 201."""
+-    if row["window_5h_used"] is not None and row["window_5h_used"] >= rules["pacing"]["window_5h_trigger"] - EPS:
+-        return "window_5h"
+-    reserve = _reserve(state, rules)
+-    if floor is not None and floor < reserve:
+-        spent = row["left"] <= floor + EPS          # reaching the floor stops: nothing under it is ever used
+-    else:
+-        spent = (row["left"] <= reserve + EPS if "credential_id" in row else row["left"] < reserve - EPS)
+-    return "weekly_reserve" if spent or row["left"] <= EPS else None
++    from . import _blood
++    return _blood.hard_limit(row, rules["pacing"]["window_5h_trigger"], _reserve(state, rules), floor, EPS)
+ 
+ 
+ def _acc_hard(acc, state, rules, floor=None):
+@@ -1203,6 +1196,8 @@
+     """Send one status to the quota recipient through the Orca CLI (ORCA overrides the binary). The body ends with
+     the idempotency key. -> 'delivered' (exit 0), 'rejected' (Orca answered ok:false, or it could not start), or
+     'unknown' (timeout or an unreadable failure: the message may have been delivered, so it is never resent)."""
++    import subprocess
++    import tempfile
+     runner = runner or subprocess.run
+     fd, path = exclusive_temp(tempfile.gettempdir(), "quota-notice-")
+     try:
+@@ -1390,6 +1385,9 @@
+     the ambiguous aggregate included) so a label that shifts when an account is missing never moves an alert; `names`
+     maps a key to its display label. `seen` lists, per window, the keys that have a number in this reading."""
+     reserve, trigger = float(rules["pacing"]["reserve"]), float(rules["pacing"]["window_5h_trigger"])
++    from . import _blood
++    accounts = (row for _, pool in sorted(pools.items()) for row in pool["accounts"])
++    flags = _blood.alert(accounts, reserve, trigger, EPS)
+     left, low, high, names = {}, [], [], {}
+     seen = {"low": [], "window_5h_high": []}
+     for name, pool in sorted(pools.items()):
+@@ -1399,11 +1397,12 @@
+             names[key] = "%s:%s" % (name, row["label"]) if per_account or row["label"] == "?" else name
+             left[key] = round(row["left"], 4)
+             seen["low"].append(key)
+-            if row["left"] < reserve - EPS:
++            mask = next(flags)
++            if mask & 1:
+                 low.append(key)
+             if row.get("window_5h_used") is not None:
+                 seen["window_5h_high"].append(key)
+-                if row["window_5h_used"] >= trigger - EPS:
++                if mask & 2:
+                     high.append(key)
+     return {"left": left, "low": sorted(low), "window_5h_high": sorted(high), "seen": seen, "names": names,
+             "unknown": sorted(set(rules["pools"]) - set(pools)), "all_low": exhaustion_now(pools, rules)}
+--- a/conductor_orca/report.py
++++ b/conductor_orca/report.py
+@@ -3,7 +3,6 @@
+ import json
+ import os
+ import re
+-import subprocess
+ import sys
+ 
+ from . import scope as scope_rules
+@@ -115,10 +114,12 @@
+ 
+ 
+ def _git(worktree, *args):
++    import subprocess
+     return subprocess.run(["git", "-C", worktree] + list(args), capture_output=True, text=True)
+ 
+ 
+ def _git_paths(worktree, description, *args):
++    import subprocess
+     result = subprocess.run(["git", "-C", worktree] + list(args), capture_output=True)
+     if result.returncode:
+         raise ValueError("%s failed: %s" %
+@@ -160,6 +161,7 @@
+ 
+ 
+ def test_weakening_flags(worktree, base, untracked=None):
++    import subprocess
+     diff = _git(worktree, "diff", "--find-renames", "--no-color", "--no-ext-diff",
+                 "--no-textconv", base)
+     if diff.returncode:
+@@ -207,31 +209,31 @@
+                    criterion=criterion_id)
+         else:
+             reports[criterion_id] = item
+-    for criterion in task_spec.get("criteria") or []:
++    from . import _blood
++    criteria = task_spec.get("criteria") or []
++    for criterion, mask in zip(criteria, _blood.evidence(criteria, reports)):
+         criterion_id = criterion["id"]
+         evidence = reports.get(criterion_id)
+-        if evidence is None:
++        if mask & 1:
+             _error(errors, "criterion_missing", "criterion %s is missing" % criterion_id, criterion=criterion_id)
+             continue
+-        if evidence.get("status") != "met":
++        if mask & 2:
+             _error(errors, "criterion_not_met", "criterion %s status is %s" %
+                    (criterion_id, evidence.get("status")), criterion=criterion_id)
+-        if criterion.get("level") == "unit":
+-            red, green = evidence.get("red") or {}, evidence.get("green") or {}
+-            if not isinstance(red.get("exit"), int) or red.get("exit") == 0:
+-                _error(errors, "red_not_failing", "unit criterion %s lacks non-zero red evidence" % criterion_id,
+-                       criterion=criterion_id)
+-            if green.get("exit") != 0:
+-                _error(errors, "green_not_passing", "unit criterion %s lacks zero-exit green evidence" % criterion_id,
+-                       criterion=criterion_id)
++        if mask & 4:
++            _error(errors, "red_not_failing", "unit criterion %s lacks non-zero red evidence" % criterion_id,
++                   criterion=criterion_id)
++        if mask & 8:
++            _error(errors, "green_not_passing", "unit criterion %s lacks zero-exit green evidence" % criterion_id,
++                   criterion=criterion_id)
+     scope = set(task_spec.get("files_in_scope") or [])
+     reported = set(worker_report.get("files_changed") or [])
+-    if bad := scope_rules.invalid(scope):
++    bad, uncovered = scope_rules.evaluate(scope, reported)
++    if bad:
+         _error(errors, "invalid_scope", "files_in_scope has entries that are not canonical repo-relative paths: %s"
+                % ", ".join(bad[:5]), entries=bad)
+-    for path in reported:
+-        if not scope_rules.matches(path, scope):
+-            _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
++    for path in uncovered:
++        _error(errors, "file_out_of_scope", "changed file %s is outside files_in_scope" % path, path=path)
+     if worker_report.get("tests_removed") != 0:
+         _error(errors, "tests_removed", "tests_removed must be zero", count=worker_report.get("tests_removed"))
+     flags = []
+@@ -241,12 +243,12 @@
+         else:
+             try:
+                 actual, untracked = git_changes(worktree, base)
+-                for path in sorted(actual):
+-                    if path not in reported and not scope_rules.matches(path, scope):
+-                        _error(errors, "file_out_of_scope",
+-                               "actual Git change %s is outside files_in_scope" % path,
+-                               path=path, source="git")
+-                for path in sorted(actual - reported):
++                missing = sorted(actual - reported)
++                for path in scope_rules.evaluate(scope, missing)[1]:
++                    _error(errors, "file_out_of_scope",
++                           "actual Git change %s is outside files_in_scope" % path,
++                           path=path, source="git")
++                for path in missing:
+                     _error(errors, "file_not_reported",
+                            "actual Git change %s is missing from files_changed" % path,
+                            path=path)
+--- a/conductor_orca/routing.py
++++ b/conductor_orca/routing.py
+@@ -169,13 +169,17 @@
+         if key == "claude-fable-5-2" and tier == "L":
+             extra["plan_reviewer"] = selector_for(roles["plan"]["l_tier_plan_reviewer"], rules, level=task.get("level"))
+     elif role == "implement":
+-        if send_backs >= 2 or "cross_module_refactor" in tags or (tier == "L" and tags & IMPLEMENT_OPUS_TAGS):
++        from . import _blood
++        choice = _blood.implement(send_backs >= 2, "cross_module_refactor" in tags, tier == "L",
++                                   tags & IMPLEMENT_OPUS_TAGS, context > devin_limit,
++                                   tags & IMPLEMENT_SOL_TAGS, tags & IMPLEMENT_SONNET_TAGS, tier == "S")
++        if choice == 1:
+             key = "claude-opus-5-6"
+             reasons.append("implement: hard/ambiguous L, cross-module refactor or sent back twice")
+-        elif context > devin_limit or tags & IMPLEMENT_SOL_TAGS:
++        elif choice == 2:
+             key = "gpt-6.2-sol"
+             reasons.append("implement: clear spec/tests/backend/algorithm/bugfix or large context")
+-        elif tags & IMPLEMENT_SONNET_TAGS or tier == "S":
++        elif choice == 3:
+             key = "claude-sonnet-5-6"
+             reasons.append("implement: routine %s, UI or docs" % tier)
+         else:
+--- a/conductor_orca/session_report.py
++++ b/conductor_orca/session_report.py
+@@ -197,7 +197,8 @@
+     if not times:
+         return None
+     times.sort()
+-    gaps = sum(b - a for a, b in zip(times, times[1:]) if b - a > IDLE)
++    from . import _blood
++    gaps = _blood.gaps(times, IDLE)
+     wall = times[-1] - times[0]
+     usage = {field: sum(column) if None not in column else NA for field, column in
+              zip((*TOKEN_COLUMNS, "omp_api_estimate_usd"), zip(*requests.values()))}

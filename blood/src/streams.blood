@@ -1,0 +1,95 @@
+namespace conductor
+
+// Only ASCII delimiters matter here. Decoding and full JSON validity belong
+// to the caller. Unbalanced closing brackets decrement even below zero.
+@export("conductor_depth")
+pub fn depth(text: [u8], limit: i64) -> i32 {
+    let quoted = false
+    let escaped = false
+    let level: i64 = 0
+    for b in text {
+        if quoted {
+            if escaped { escaped = false }
+            else if b == 92 { escaped = true }
+            else if b == 34 { quoted = false }
+        } else if b == 34 {
+            quoted = true
+        } else if b == 91 || b == 123 {
+            level += 1
+            if level > limit { return 2 }
+        } else if b == 93 || b == 125 {
+            level -= 1
+        }
+    }
+    1
+}
+
+// Input is sorted by score with the original order breaking ties. Zero
+// marks a score below the threshold. A large hit must not displace later hits.
+@export("conductor_budget")
+pub fn budget(costs: [u64], available: u64, mut keep: [u8]) -> i32 {
+    if costs.len() != keep.len() { return -1 }
+    let left = available
+    for i in 0..costs.len() {
+        let cost = costs[i]
+        if cost != 0 && cost <= left {
+            keep[i] = 1
+            left -= cost
+        } else {
+            keep[i] = 0
+        }
+    }
+    1
+}
+
+// Retain gaps in chronological order. The caller sums them using its own
+// version of Python's floating point summation to preserve rounding.
+@export("conductor_gaps")
+pub fn gaps(times: [f64], idle: f64, mut out: [f64]) -> u64 {
+    let n: u64 = 0
+    if times.len() > out.len() { return 0 }
+    let i: u64 = 1
+    while i < times.len() {
+        let gap = times[i] - times[i-1]
+        if gap > idle {
+            out[n] = gap
+            n += 1
+        }
+        i += 1
+    }
+    n+1
+}
+
+// Observer messages carry a route number and four optional token counts.
+// A chunk is at most 512 requests. Each count is below 2^53. Zero is a
+// valid measurement, so the missing sentinel is distinct.
+@export("conductor_usage")
+pub fn usage(rows: [u64], prior: u64, mut out: [u64]) -> i32 {
+    if rows.len() % 5 != 0 || rows.len() > 2560 || out.len() != 5 { return -1 }
+    let last = prior
+    for j in 0..5 { out[j] = 0 }
+    for i in 0..(rows.len()/5) {
+        let at = i*5
+        if last != 0 && rows[at] != last { out[0] += 1 }
+        last = rows[at]
+        for j in 1..5 {
+            let value = rows[at+j]
+            if value < 9007199254740992 { out[j] += value }
+        }
+    }
+    1
+}
+
+test "stream boundaries" {
+    assert depth([91,34,91,34,93],1) == 1
+    assert depth([91,34,92,34,34,91],1) == 2
+    let marks: Vec<u8> = [0,0,0]
+    assert budget([10,11,1],11,mut marks) == 1
+    assert marks[0] == 1 && marks[1] == 0 && marks[2] == 1
+    let idle: Vec<f64> = [0.0,0.0,0.0]
+    assert gaps([1.0,2.0,4.0],1.0,mut idle) == 2
+    assert idle[0] == 2.0
+    let stats: Vec<u64> = [0,0,0,0,0]
+    assert usage([1,2,3,4,9007199254740992],2,mut stats) == 1
+    assert stats[0] == 1 && stats[1] == 2 && stats[4] == 0
+}

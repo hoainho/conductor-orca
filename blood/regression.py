@@ -1,0 +1,80 @@
+"""Run the available v9 unittest cases in a disposable macOS checkout."""
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+# These tests actually push to or merge in a fixture repo.
+OMIT = """
+test_hook_blocks_bad_push_and_allows_good_push
+test_files_from_remote_commits_are_not_charged_when_head_moves
+test_worker_changes_are_charged_when_head_moves
+test_file_recreated_after_upstream_deleted_it_is_charged
+test_own_pushed_commit_is_charged_after_head_returns_to_the_old_commit
+test_own_commit_from_an_earlier_call_is_charged_without_a_usable_reflog_mark
+test_malformed_reflog_marks_count_as_missing
+test_untracked_file_deleted_during_a_merge_is_charged
+test_head_move_from_local_commits_or_with_git_errors_is_still_charged
+""".split()
+
+RUN = """
+import sys, unittest, re
+def walk(suite):
+    for t in suite:
+        if isinstance(t, unittest.TestSuite):
+            yield from walk(t)
+        elif t._testMethodName not in sys.argv[4:] and re.search(sys.argv[3], t.id()):
+            yield t
+tests = unittest.defaultTestLoader.discover('tests', top_level_dir='.')
+selected = list(walk(tests))[int(sys.argv[1])::int(sys.argv[2])]
+result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(selected))
+sys.exit(not result.wasSuccessful())
+"""
+
+
+def main():
+    source = Path(sys.argv[1]).resolve()
+    shard, count = sys.argv[2].split("/") if len(sys.argv)>2 else ("0", "1")
+    pattern = sys.argv[3] if len(sys.argv)>3 else "."
+    if not 0 <= int(shard) < int(count):
+        sys.exit("Expected zero-based SHARD/COUNT")
+    with tempfile.TemporaryDirectory(prefix="cb", dir="/private/tmp") as name:
+        base = Path(name)
+        repo = base / "repo"
+        for folder in ("home", "tmp", "bin"):
+            (base / folder).mkdir()
+        (base / "bin/python3").symlink_to(sys.executable)
+        env = dict(HOME=str(base / "home"), TMPDIR=str(base / "tmp"), PATH=f"{base}/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+                   PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL="/dev/null", GIT_ALLOW_PROTOCOL="file", LC_ALL="C", PYTHONUTF8="1")
+        subprocess.run(["git", "clone", "-q", "--no-local", "--single-branch", str(ROOT), str(repo)],
+                       check=True, env=env)
+        if source != ROOT:
+            shutil.copytree(source / "conductor_orca", repo / "conductor_orca", dirs_exist_ok=True)
+        # Fixture-only equivalent: name the disposable file explicitly instead of --local.
+        fixture = repo / "tests/test_claude_hooks.py"
+        fixture.write_text(fixture.read_text().replace('"config", "--local",', '"config", "--file", ".git/config",'))
+        if "--fixture-ps" in sys.argv[4:]:
+            # Additional diagnostic only. Keep real lsof for synthetic open FD and cwd.
+            observe = repo / "conductor_orca/disk_gc_observe.py"
+            command = 'local.run("ps", "-ww", "-axo", "command=", timeout=10)'
+            text = observe.read_text()
+            assert text.count(command) == 1
+            observe.write_text(text.replace(command, 'b"fixture\\n"'))
+        profile = f'''(version 1)(allow default)
+            (deny file-read* (subpath "/Users"))
+            (deny file-write*)
+            (allow file-write* (subpath "{base}") (literal "/dev/null") (literal "/dev/tty"))
+            (deny network-outbound)
+            (allow network-outbound (remote ip "localhost:*") (remote unix-socket))
+            (deny network-outbound (remote ip "localhost:4318") (remote ip "localhost:6006")
+                 (remote ip "localhost:3101") (remote ip "localhost:31400"))
+            (deny process-exec (subpath "/Applications/Orca.app"))'''
+        return subprocess.call(["sandbox-exec", "-p", profile, sys.executable, "-B", "-s", "-c", RUN, shard, count, pattern, *OMIT],
+                               cwd=repo, env=env, stdin=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

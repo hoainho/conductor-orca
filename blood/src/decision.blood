@@ -1,0 +1,135 @@
+namespace conductor
+
+// For each required criterion: level, status (0 absent/1 unmet/2 met),
+// red and green exit classes (0 missing/1 success/2 failure).
+// The caller renders ordered findings and retains the first duplicate.
+@export("conductor_evidence")
+pub fn evidence(rows: [u8], mut flags: [u8]) -> i32 {
+    if rows.len() != 4 * flags.len() { return -1 }
+    for i in 0..flags.len() {
+        let k = 4*i
+        let status = rows[k+1]
+        if status == 0 {
+            flags[i] = 1
+        } else {
+            let mask: u8 = if status == 2 { 0 } else { 2 }
+            if rows[k] == 1 {
+                if rows[k+2] != 2 { mask += 4 }
+                if rows[k+3] != 1 { mask += 8 }
+            }
+            flags[i] = mask
+        }
+    }
+    1
+}
+
+// Pick the best eligible candidate. An exact tie keeps chain order.
+// Remaining quota is pre-negated and missing reset times sort last.
+@export("conductor_pick")
+pub fn pick(rows: [f64], ordered: u8) -> u64 {
+    if rows.len() < 2 || rows.len() % 2 != 0 { return 0 }
+    let best: u64 = 0
+    if ordered == 0 {
+        for i in 1..(rows.len()/2) {
+            let k = 2*i
+            if rows[k] < rows[best] || (rows[k] == rows[best] && rows[k+1] < rows[best+1]) {
+                best = k
+            }
+        }
+    }
+    best / 2 + 1
+}
+
+// Thresholds use unrounded observations. Missing short windows are
+// represented by NaN and never set the high bit.
+@export("conductor_alert")
+pub fn alert(rows: [f64], reserve: f64, trigger: f64, epsilon: f64, mut flags: [u8]) -> i32 {
+    if rows.len() != flags.len()*2 { return -1 }
+    for i in 0..flags.len() {
+        let mask: u8 = if rows[2*i] < reserve - epsilon { 1 } else { 0 }
+        if rows[2*i+1] >= trigger - epsilon { mask += 2 }
+        flags[i] = mask
+    }
+    1
+}
+
+// Implement routing precedence: hard repair, clear/large, routine, default.
+@export("conductor_implement")
+pub fn implement(repair: u8, cross: u8, large: u8, hard: u8, over: u8,
+                 clear: u8, routine: u8, small: u8) -> i32 {
+    if repair == 1 || cross == 1 || (large == 1 && hard == 1) { return 1 }
+    if over == 1 || clear == 1 { return 2 }
+    if routine == 1 || small == 1 { return 3 }
+    4
+}
+
+test "evidence ordering and status" {
+    let out: Vec<u8> = [0,0,0,0]
+    assert evidence([1,0,0,0, 1,1,1,2, 1,2,2,1, 0,2,0,0], mut out) == 1
+    assert out[0] == 1 && out[1] == 14 && out[2] == 0 && out[3] == 0
+}
+
+test "stable ranking" {
+    assert pick([0.0,1.0,-0.5,2.0,-0.5,2.0],0) == 2
+    assert pick([0.0,1.0,-0.5,2.0],1) == 1
+}
+
+test "threshold boundaries" {
+    let out: Vec<u8> = [0,0]
+    assert alert([0.15,0.85,0.14,0.84],0.15,0.85,0.000000001,mut out) == 1
+    assert out[0] == 2 && out[1] == 1
+}
+
+test "repair trumps clear tags" {
+    assert implement(1,0,0,0,0,1,1,1) == 1
+}
+
+// Priority is significant: a five-hour stop must win over a weekly stop.
+// An authorized floor only applies when strictly below the reserve.
+@export("conductor_hard_limit")
+pub fn hard_limit(left: f64, short: f64, trigger: f64, reserve: f64, floor: f64,
+                  credential: u8, epsilon: f64) -> i32 {
+    if short >= trigger - epsilon { return 2 }
+    let spent = if floor < reserve {
+        left <= floor + epsilon
+    } else if credential == 1 {
+        left <= reserve + epsilon
+    } else {
+        left < reserve - epsilon
+    }
+    if spent || left <= epsilon { 3 } else { 1 }
+}
+
+test "reserve and floor" {
+    assert hard_limit(0.15,0.1,0.85,0.15,0.15,0,0.000000001) == 1
+    assert hard_limit(0.15,0.1,0.85,0.15,0.15,1,0.000000001) == 3
+    assert hard_limit(0.1,0.1,0.85,0.15,0.05,1,0.000000001) == 1
+    assert hard_limit(0.01,0.9,0.85,0.15,0.05,1,0.000000001) == 2
+}
+
+// The profile allowlist short-circuits. Unknown or incapable providers
+// may also violate the MiniMax restriction, in that order.
+@export("conductor_policy")
+pub fn policy(allowed: u8, known: u8, capable: u8, mini: u8, chore: u8) -> i32 {
+    if allowed == 0 { return 2 }
+    let result: i32 = if known == 0 { 4 } else if capable == 0 { 8 } else { 1 }
+    if mini == 1 && chore == 0 { result += 16 }
+    result
+}
+
+// Final-outcome replay and replacement preconditions checked under the
+// append lock. 1 append, 2 replay, 3 absent, 4 conflict, 5 stale, 6 same evidence.
+@export("conductor_result")
+pub fn result(present: u8, replacing: u8, current: u8, same: u8, evidence: u8) -> i32 {
+    if present == 0 { return if replacing == 1 { 3 } else { 1 } }
+    if replacing == 0 { return if same == 1 && evidence == 1 { 2 } else { 4 } }
+    if current == 0 { return 5 }
+    if evidence == 1 { 6 } else { 1 }
+}
+
+test "policy and replay precedence" {
+    assert policy(0,0,0,1,0) == 2
+    assert policy(1,0,0,1,0) == 20
+    assert result(1,1,0,1,1) == 5
+    assert result(1,0,0,1,1) == 2
+}

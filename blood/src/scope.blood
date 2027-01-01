@@ -17,7 +17,7 @@ priv fn canonical(s: [u32]) -> bool {
 }
 
 // CPython str.strip() rejects entries composed exclusively of these characters.
-priv fn blank(s: [u32]) -> bool {
+fn blank(s: [u32]) -> bool {
     for x in s {
         if !((x >= 9 && x <= 13) || (x >= 28 && x <= 32) || x == 133 ||
             x == 160 || x == 5760 || (x >= 8192 && x <= 8202) || x == 8232 ||
