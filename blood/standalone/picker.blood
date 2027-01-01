@@ -201,7 +201,7 @@ struct PickInput {
     policy:std.json.Value, profile:std.json.Value, config:std.json.Value, workers:std.json.Value, status:std.json.Value, usage:std.json.Value, state:std.json.Value, rules:std.json.Value,
     role:str, against:str, vendor:str, chain:bool, v9:bool, json:bool
 }
-fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
+fn select_model(v: PickInput,now:f64) -> Reply needs { Codec } fails { Problem } {
     let limits = val(v.policy,"limits")
     let live = running(v.workers,val(v.status,"running"))
     let max_total = cap(limits,"max_workers_total")?
@@ -210,7 +210,9 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
     let escalate=v.v9 && independence(v.role)
     if full && !escalate { return pick_error(v.json,3,capacity,"") }
     let max_provider = cap(limits,"max_workers_per_provider")?
-    let raw = accounts(v.usage,val(v.rules,"pools"))
+    let general=quota_snapshot(v.usage,now,"")
+    let targets=quota_targets(v.usage)
+    let raw = accounts(general,val(v.rules,"pools"))
     let exhausted = proven(raw,v.state,v.rules)
     let denied = Vec.new<str>()
     let blocked = val(v.status,"blocked")
@@ -237,10 +239,16 @@ fn select_model(v: PickInput) -> Reply needs { Codec } fails { Problem } {
         else if p == "minimax-code" && v.role != "chore" { reason = "MiniMax is allowed only for chore" }
         else if v.vendor != "" && vendor == v.vendor { reason = "same model vendor $vendor as --against" }
         else if denied.contains(p) { reason = "provider is blocked by conductor status" }
-        let quota = available(v.usage,p)
+        let quota=available(general,p)
+        let hard=v.chain && pool_hard(raw,p,val(v.rules,"pacing"),exhausted)
+        if targets.contains(selector) {
+            let usage=quota_view(v.usage,now,"",selector)
+            quota=available(usage,p)
+            if v.chain { hard=hard || pool_hard(accounts(usage,val(v.rules,"pools")),p,val(v.rules,"pacing"),exhausted) }
+        }
         if reason == "" && (escalate || !at_limit) {
             if (quota.left ?? 1.0) <= 0.0 { reason = "provider quota is exhausted" }
-            else if v.chain && pool_hard(raw,p,val(v.rules,"pacing"),exhausted) {
+            else if hard {
                 reason = "every account is under the weekly reserve or over the 5h window (quota-gate hard limit)"
             }
         }
@@ -325,7 +333,7 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Clock, std.sys.Env, 
         let response = if fixture { parsed("[]") } else { invoke_json([setting("ORCA","orca"),"orchestration","worker-list","--terminal-state","active","--limit","100","--json"],"orca worker-list")? }
         let workers = if response.is_array() { response.clone() } else if val(response,"workers").is_array() { val(response,"workers") }
                       else { val(val(response,"result"),"workers") }
-        let usage = if fixture { parsed("{\"reports\":[{\"provider\":\"devin\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.5},\"window\":{\"resetsAt\":3000}}]},{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2500}}]},{\"provider\":\"anthropic\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2000}}]},{\"provider\":\"minimax-code\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":1.0},\"window\":{\"resetsAt\":4000}}]}]}") } else { quota_snapshot(read_usage("")?,gate_now(),"") }
+        let usage = if fixture { parsed("{\"reports\":[{\"provider\":\"devin\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.5},\"window\":{\"resetsAt\":3000}}]},{\"provider\":\"openai-codex\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2500}}]},{\"provider\":\"anthropic\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":0.8},\"window\":{\"resetsAt\":2000}}]},{\"provider\":\"minimax-code\",\"metadata\":{\"allowed\":true},\"limits\":[{\"amount\":{\"remainingFraction\":1.0},\"window\":{\"resetsAt\":4000}}]}]}") } else { read_usage("")? }
         let config = yaml_parse(read(setting("OMP_CONFIG","${home_dir()}/.omp/agent/config.yml"))?)?
         let state = try { read_json(setting("QUOTA_STATE","${home_dir()}/.conductor/quota-pacing.json"))? }
                     catch { Problem { .. } => std.json.Value.Null }
@@ -335,7 +343,7 @@ fn pick_cli(args: Vec<str>) -> Reply needs { Codec, std.sys.Clock, std.sys.Env, 
         if error != "" { fail Problem { message:error } }
         let chain=c.opts.contains("--chain-order")
         let v9=chain || setting("PICK_CONTRACT","main")=="v9"
-        select_model(PickInput { policy,profile,config,workers,status,usage,state,rules,role,against,vendor,chain,v9,json })?
+        select_model(PickInput { policy,profile,config,workers,status,usage,state,rules,role,against,vendor,chain,v9,json },gate_now())?
     } catch {
         Problem { message } => pick_error(json,2,message,""),
         std.sys.IoError { path,.. } => pick_error(json,2,"cannot read $path","")

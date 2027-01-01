@@ -72,7 +72,7 @@ fn gate_status(g:Gate,req:GateRequest,c:GChoice,s:Sweep,floors:std.json.Value,on
         if rows.is_empty() { continue }
         let why=if c.devin && a.left<=(s.min.lookup(a.id) ?? -1.0)+1e-9 { "weekly_reserve" }
             else if strict && a.week.is_none() { "codex_quota_unknown" }
-            else { gate_hard(g,rows,reserve,floors) }
+            else { gate_hard(g,c.selector,rows,reserve,floors) }
         if why!="" { if first=="" { first=why.clone() };continue }
         let spent=false
         for row in rows {

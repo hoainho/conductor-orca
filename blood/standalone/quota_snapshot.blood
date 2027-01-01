@@ -67,6 +67,39 @@ fn quota_seat(latest:std.json.Value,group:Vec<std.json.Value>) -> std.json.Value
     }
     parsed(update_json(latest,["metadata",update_json(meta,["credentialIds",array(unique_sorted(ids))])]))
 }
+// A valid 5h reading need not have a reset. A reset at or before the
+// observation clock describes a retired window. It can be discarded only
+// when a live replacement exists, never to manufacture unlimited headroom.
+fn active_windows(row:std.json.Value,now:f64) -> std.json.Value {
+    let limits=val(row,"limits")
+    let active=Vec.new<str>()
+    let live=false
+    let expired=false
+    for i in 0..limits.len() {
+        let lim=elem(limits,i)
+        let w=val(lim,"window")
+        let id=field(w,"id")
+        let alias=field(val(lim,"scope"),"windowId")
+        if id=="5h" || alias=="5h" {
+            if id!="" && alias!="" && id!=alias { return quota_unknown(row) }
+            let reset=val(w,"resetsAt")
+            if !reset.is_null() && !reset.is_number() { return quota_unknown(row) }
+            if reset.is_number() && num(reset)/1000.0<=now { expired=true;continue }
+            let amount=val(lim,"amount")
+            let left=val(amount,"remainingFraction")
+            let used=val(amount,"usedFraction")
+            if !probability(left) || (!used.is_null() && (!probability(used) || std.f64.abs(num(used)+num(left)-1.0)>1e-9)) {
+                return quota_unknown(row)
+            }
+            if id=="" { set_field(mut lim,"window",update_json(w,["id",q("5h")])) }
+            set_field(mut lim,"scope",update_json(val(lim,"scope"),["windowId",q("5h")]))
+            live=true
+        }
+        active.push(lim.encode())
+    }
+    if expired && !live { return quota_unknown(row) }
+    parsed(update_json(row,["limits",array(active)]))
+}
 // A partial refresh cannot inherit access, reset or a missing window from an
 // older sample. Keep the legacy standalone format for non-overlapping reports.
 fn quota_windows(row:std.json.Value,now:f64,overlap:bool,short:bool) -> bool {
@@ -83,13 +116,15 @@ fn quota_windows(row:std.json.Value,now:f64,overlap:bool,short:bool) -> bool {
         if !week && id!="5h" { continue }
         let left=val(val(lim,"amount"),"remainingFraction")
         let reset=val(w,"resetsAt")
+        // Concurrent short limits are cumulative constraints, including
+        // providers that repeat the same id with redundant scope metadata.
+        if id=="5h" { has_short=true;continue }
         let key=array([q(id),q(field(lim,"id")),canonical_json(scope)])
         let value=array([left.encode(),reset.encode(),val(lim,"status").encode()])
         if seen.lookup(key) is .Some(prev) && prev!=value { return false }
         seen.insert(key,value)
-        if overlap && (!probability(left) || ((week || !reset.is_null()) && num(reset)/1000.0<=now)) { return false }
-        if id=="5h" { has_short=true }
-        if week && field(scope,"tier")!="fable" && !field(lim,"id").ends_with(":fable") { weekly=true }
+        if overlap && (!probability(left) || num(reset)/1000.0<=now) { return false }
+        if field(scope,"tier")!="fable" && !field(lim,"id").ends_with(":fable") { weekly=true }
     }
     !overlap || (weekly && (!short || has_short))
 }
@@ -121,10 +156,11 @@ fn quota_latest(group:Vec<std.json.Value>,now:f64) -> std.json.Value {
             at=t
             conflict=false
         } else if t==at {
-            if quota_signature(latest)!=quota_signature(row) { conflict=true }
+            if quota_signature(active_windows(latest,now))!=quota_signature(active_windows(row,now)) { conflict=true }
             if canonical_json(row)<canonical_json(latest) { latest=row.clone() }
         }
     }
+    latest=active_windows(latest,now)
     let meta=val(latest,"metadata")
     for flag in ["allowed","limitReached"] {
         if meta.get_view(flag).is_some() && val(meta,flag).as_bool().is_none() { return quota_unknown(latest) }
@@ -134,7 +170,57 @@ fn quota_latest(group:Vec<std.json.Value>,now:f64) -> std.json.Value {
     if overlap && field(latest,"provider")=="devin" { return quota_seat(latest,group) }
     latest
 }
+// General quota is the only source of admission and exhaustion evidence.
+// A current observation of the actual selector can only restrict it. Resolve
+// the two timelines independently so a different selector never clears a veto.
+fn quota_restrict(base:std.json.Value,matching:Vec<std.json.Value>,now:f64) -> std.json.Value {
+    if matching.is_empty() || access_denied(val(base,"metadata")) { return base.clone() }
+    let current=quota_latest(matching,now)
+    if access_denied(val(current,"metadata")) { return quota_unknown(base) }
+    let limits=val(current,"limits")
+    let combined=Vec.new<str>()
+    let global=val(base,"limits")
+    let ceiling=1.0
+    for i in 0..limits.len() {
+        let limit=elem(limits,i)
+        let w=val(limit,"window")
+        let id=setting_or_default(field(w,"id"),field(val(limit,"scope"),"windowId"))
+        let left=val(val(limit,"amount"),"remainingFraction")
+        if !probability(left) || num(left)<=1e-9 { return quota_unknown(base) }
+        if id=="7d" || id=="1w" {
+            if num(val(w,"resetsAt"))/1000.0<=now { return quota_unknown(base) }
+            ceiling=std.f64.min(ceiling,num(left))
+        } else if id=="5h" { combined.push(limit.encode()) }
+    }
+    // Cap an existing measurement only. A scoped week cannot fill a
+    // missing general week or supply another reset to the seat meter.
+    for i in 0..global.len() {
+        let limit=elem(global,i)
+        let id=setting_or_default(field(val(limit,"window"),"id"),field(val(limit,"scope"),"windowId"))
+        let amount=val(limit,"amount")
+        if (id=="7d" || id=="1w") && num(val(amount,"remainingFraction"))>ceiling {
+            set_field(mut limit,"amount",update_json(amount,["remainingFraction",gf(ceiling)]))
+        }
+        combined.push(limit.encode())
+    }
+    parsed(update_json(base,["limits",array(combined)]))
+}
+fn quota_targets(usage:std.json.Value) -> Set<str> {
+    let targets=Set.new<str>()
+    let reports=val(usage,"reports")
+    for i in 0..reports.len() {
+        let limits=val(elem(reports,i),"limits")
+        for j in 0..limits.len() {
+            let sel=field(val(elem(limits,j),"scope"),"selector")
+            if sel!="" { let _=targets.insert(sel) }
+        }
+    }
+    targets
+}
 fn quota_snapshot(raw:std.json.Value,now:f64,selector:str) -> std.json.Value {
+    quota_view(raw,now,selector,"")
+}
+fn quota_view(raw:std.json.Value,now:f64,selector:str,target:str) -> std.json.Value {
     let reports=val(raw,"reports")
     let rows=Vec.new<std.json.Value>()
     let parents=Vec.new<u64>()
@@ -187,18 +273,50 @@ fn quota_snapshot(raw:std.json.Value,now:f64,selector:str) -> std.json.Value {
         }
     }
     let groups=Vec.new<Vec<std.json.Value>>()
-    for _ in rows { groups.push([]) }
+    let matching=Vec.new<Vec<std.json.Value>>()
+    for _ in rows { groups.push([]);matching.push([]) }
     for i in 0..rows.len() {
-        if !outside.contains(i) {
-            let root=quota_root(parents,i)
-            groups[root].push(rows[i].clone())
+        let root=quota_root(parents,i)
+        if !outside.contains(i) { groups[root].push(rows[i].clone()) }
+        if target=="" || provider(target)!=field(rows[i],"provider") { continue }
+        let original=elem(reports,i)
+        let limits=val(original,"limits")
+        let relevant=Vec.new<str>()
+        for j in 0..limits.len() {
+            let lim=elem(limits,j)
+            if field(val(lim,"scope"),"selector")==target { relevant.push(lim.encode()) }
         }
+        if relevant.is_empty() { continue }
+        let t=val(original,"fetchedAt")
+        let ttl=if provider(target)=="devin" { 900.0 } else { 300.0 }
+        if t.is_number() && num(t)>0.0 && num(t)/1000.0<now-ttl { continue }
+        if !t.is_number() || num(t)<=0.0 || num(t)/1000.0>now { matching[root].push(quota_unknown(original));continue }
+        matching[root].push(parsed(update_json(original,["limits",array(relevant)])))
     }
     let output=Vec.new<str>()
     for i in 0..groups.len() {
         if parents[i]!=i { continue }
         let row=if groups[i].is_empty() { quota_unknown(rows[i]) } else { quota_latest(groups[i],now) }
-        output.push(row.encode())
+        output.push(quota_restrict(row,matching[i],now).encode())
     }
     parsed(object(["reports",array(output)]))
+}
+
+test "exact dispatch requires a unique live selector window" {
+    let sel="openai-codex/test:high"
+    let cfg=parsed("{\"window_5h_trigger\":0.85,\"reserve\":0.15}")
+    let active=object(["scope",object(["selector",q(sel)]),"window",object(["id",q("5h"),"resetsAt","2000000"]),
+                       "amount",object(["remainingFraction","0.8"])])
+    let weekly=active.replace("5h","7d")
+    let tight=active.replace("0.8","0.04")
+    for reset in ["1000000","2000000"] {
+        let second=tight.replace("2000000",reset)
+        let cases:Vec<Vec<str>>=[[weekly.clone(),second.clone(),active.clone()],[active.clone(),weekly.clone(),second.clone()]]
+        for limits in cases {
+            let row=object(["provider",q("openai-codex"),"fetchedAt","1000000","limits",array(limits)])
+            let raw=parsed(object(["reports",array([row])]))
+            let eligible=try { omp_quota(raw,sel,cfg,1000.0)?=="" } catch { DispatchError { .. }=>false }
+            assert eligible==(reset=="1000000")
+        }
+    }
 }
