@@ -60,3 +60,15 @@ public func wordTags(_ src: UnsafePointer<UInt8>, _ n: Int, _ dest: UnsafeMutabl
         return UInt64(data.count)
     } ?? 0
 }
+
+// Local lexical model already used by wordTags. No lookup or download.
+@_cdecl("conductor_lexical_distance")
+public func lexicalDistance(_ a: UnsafePointer<UInt8>, _ n: Int,
+                            _ b: UnsafePointer<UInt8>, _ m: Int) -> Double {
+    guard n > 0, m > 0, n <= 64, m <= 64,
+          let left = String(bytes: UnsafeBufferPointer(start: a, count: n), encoding: .utf8),
+          let right = String(bytes: UnsafeBufferPointer(start: b, count: m), encoding: .utf8),
+          let model = NLEmbedding.wordEmbedding(for: .english), model.revision == 1,
+          model.contains(left), model.contains(right) else { return .infinity }
+    return model.distance(between: left, and: right)
+}
