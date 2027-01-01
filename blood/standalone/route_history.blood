@@ -30,7 +30,7 @@ fn repair_count(task:std.json.Value) -> i64 fails { Problem } {
     if type_name(n)!="int" || (n.as_i64() ?? -1)<0 { fail Problem { message:"send_backs must be a nonnegative integer" } }
     n.as_i64() ?? 0
 }
-struct RouteHistory { flags:Vec<str>,observed:i64=0,sibling:bool=false }
+struct RouteHistory { unreadable_tags:bool=false,flags:Vec<str>,observed:i64=0,sibling:bool=false,latest:std.json.Value=.Null,tags:Vec<str>=[],all_flags:Vec<str>=[] }
 fn audit_routes(path:str,task:std.json.Value,profile:std.json.Value,item:std.json.Value) -> RouteHistory needs { std.sys.Fs } fails { std.sys.IoError,Problem } {
     let history=RouteHistory { flags:[] }
     let lineage=route_lineage(task)?
@@ -60,6 +60,13 @@ fn audit_routes(path:str,task:std.json.Value,profile:std.json.Value,item:std.jso
         let same_lineage=lineage!="" && lineage==prior
         let flags=strings(risks)
         let reasons=strings(val(row,"escalation_reasons"))
+        if canonical_json(audited)==canonical_json(task) { history.latest=row.clone() }
+        if same_task || same_lineage || lineage=="" || prior=="" {
+            let raw=val(audited,"tags")
+            if route_truth(raw) && (!raw.is_array() || strings(raw).len()!=raw.len()) { history.unreadable_tags=true }
+            for tag in strings(val(audited,"tags")) { history.tags.push(tag.clone()) }
+        }
+        if same_task { for f in flags { if f!="waive_review" { history.all_flags.push(f.clone()) } } }
         for flag in ["prod","high_risk"] {
             if flags.contains(flag) || reasons.contains(flag) { history.flags.push(flag.clone()) }
         }

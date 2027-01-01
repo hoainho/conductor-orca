@@ -7,7 +7,7 @@ Package {
         macos: Link {
             c_sources: ["bindings.c"]
             lib_dirs: ["lib"]
-            libs: ["yaml","pcre2-8"]
+            libs: ["yaml","pcre2-8","icucore"]
         }
     }
 }

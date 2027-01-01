@@ -1,0 +1,150 @@
+{
+  "v9": {
+    "selected": 558,
+    "modules": 8,
+    "totals": {
+      "ok": 558
+    },
+    "id_status_sha256": "5ece654ee99623aecf730667bbc66027adb3d463107630a9f1430dd82547b9b6",
+    "nonpassing": {},
+    "by_module": {
+      "test_dispatch": {
+        "ok": 398
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      }
+    }
+  },
+  "candidate": {
+    "selected": 558,
+    "modules": 8,
+    "totals": {
+      "ok": 557,
+      "FAIL": 1
+    },
+    "id_status_sha256": "9f20ae8efaf51af8990f776f19d647f90820bd2b169671cbef73a190e3710989",
+    "nonpassing": {
+      "tests.test_dispatch.DispatchTest.test_delegate_refuses_unreadable_audited_tags": "FAIL"
+    },
+    "by_module": {
+      "test_dispatch": {
+        "ok": 397,
+        "FAIL": 1
+      },
+      "test_model_route": {
+        "ok": 23
+      },
+      "test_quota": {
+        "ok": 44
+      },
+      "test_quota_cli": {
+        "ok": 10
+      },
+      "test_quota_review1": {
+        "ok": 39
+      },
+      "test_quota_review2": {
+        "ok": 21
+      },
+      "test_quota_review3": {
+        "ok": 12
+      },
+      "test_quota_review4": {
+        "ok": 11
+      }
+    }
+  },
+  "diagnostics": [
+    [
+      {
+        "shard": "v9-0.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "v9-1.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "v9-2.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "v9-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "v9-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ],
+    [
+      {
+        "shard": "22-account-0.log",
+        "events": 1,
+        "account_denials": 0,
+        "nonpassing": [
+          "test_delegate_refuses_unreadable_audited_tags (tests.test_dispatch.DispatchTest.test_delegate_refuses_unreadable_audited_tags) ... FAIL"
+        ]
+      },
+      {
+        "shard": "22-account-1.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "22-account-2.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "22-account-3.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      },
+      {
+        "shard": "22-account-4.log",
+        "events": 0,
+        "account_denials": 0,
+        "nonpassing": []
+      }
+    ]
+  ],
+  "differences": {
+    "tests.test_dispatch.DispatchTest.test_delegate_refuses_unreadable_audited_tags": [
+      "ok",
+      "FAIL"
+    ]
+  }
+}

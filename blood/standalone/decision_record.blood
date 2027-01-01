@@ -1,0 +1,153 @@
+namespace conductor
+
+fn decision_unclaimed(folder:str,claim:EventClaim) needs { Codec,std.sys.Fs,std.os.Libc } fails { DecisionError,std.sys.IoError,std.os.Errno,Problem } {
+    let names=try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return,_=>? }
+    let dir=std.os.DirFd.open_dir(folder)?
+    defer std.os.DirFd.close_quiet(move dir)
+    for entry in names {
+        if !matches("^[0-9a-f]{32}\\.(?:json|used)\\z",entry.name) { continue }
+        let row=parse_json(receipt_read(dir,entry.name)?)?
+        if !row.is_object() {
+            let why=if row.is_array() { "list indices must be integers or slices, not str" } else if row.as_str().is_some() { "string indices must be integers, not 'str'" } else { "'${type_name(row)}' object is not subscriptable" }
+            fail Problem { message:why }
+        }
+        let expected:Vec<str>=["1",q(entry.name.split(".")[0]),"${claim.item}",q("owner"),q(claim.event)]
+        let keys:Vec<str>=["schema","id","item","approver","owner_ref"]
+        let same=true
+        for i in 0..keys.len() {
+            let key=keys[i].clone()
+            if row.get_view(key).is_none() { fail Problem { message:repr(key) } }
+            let v=val(row,key)
+            if v!=parsed(expected[i]) && !((i==0 || i==2) && (type_name(v)=="float" || type_name(v)=="bool") && num(v)==num(parsed(expected[i]))) {
+                same=false
+                break
+            }
+        }
+        if same {
+            fail DecisionError { message:"owner event already claimed by a legacy route decision" }
+        }
+    }
+    let name=receipt_claim(claim.item,claim.event)
+    if try { let _=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?;true } catch { std.os.Errno { code } if code==std.os.ENOENT=>false,_=>? } {
+        fail DecisionError { message:"${claim.label} already claimed by a route decision" }
+    }
+}
+fn receipt_ttl(c:Cli,delegate:bool) -> i64 needs { Codec } fails { DecisionError } {
+    if !c.opts.contains("--ttl") { return if delegate { 7200 } else { 86400 } }
+    let raw=opt(c,"--ttl")
+    let error="TTL must be a positive duration, e.g. 24h"
+    if !matches("^[1-9][0-9]*[smhd]\\z",raw) { fail DecisionError { message:error.clone() } }
+    let n=try { std.num.parse_i64(piece(raw,0,raw.len()-1))? }
+        catch { std.Malformed { .. } | std.Overflow { .. }=>fail DecisionError { message:error.clone() } }
+    let multiplier:i64=if raw.ends_with("d") { 86400 } else if raw.ends_with("h") { 3600 } else if raw.ends_with("m") { 60 } else { 1 }
+    if n>9000000000000000000/multiplier { fail DecisionError { message:error.clone() } }
+    n*multiplier
+}
+fn decision_record(c:Cli) -> str needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.os.Libc,std.sys.Random } fails { Problem,DecisionScope,DecisionError,std.os.Errno,std.sys.IoError } {
+    let approver=opt(c,"--approver")
+    if approver=="nho" { fail DecisionError { message:"deprecated: dùng owner hoặc luật xác định" } }
+    let item=parsed(opt(c,"--item")).as_i64() ?? 0
+    if item<1 { fail DecisionError { message:"expected a positive item" } }
+    let sel=opt(c,"--selector")
+    let reason=opt(c,"--reason")
+    if !matches("^[a-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9-]+\\z",sel) || reason.trim()=="" {
+        fail DecisionError { message:"expected a provider/model:level selector and nonempty reason" }
+    }
+    let delegated=approver=="delegate"
+    if !delegated && c.opts.contains("--question-ref") { fail DecisionError { message:"--question-ref requires --approver delegate" } }
+    let seconds=receipt_ttl(c,delegated)?
+    let repo=opt(c,"--repo")
+    if !matches("^id:[^:]+\\z",repo) { fail DecisionScope { message:"record requires a stable repo id:<repo-id>" } }
+    let name=opt(c,"--profile")
+    let profile=decision_profile(name,repo)?
+    let event=opt(c,"--owner-ref")
+    if !delegated && event!="" { reserved_event(profile,item,event,true)? }
+    let wt=opt(c,"--worktree")
+    if wt.starts_with("id:") && wt.split("::")[0]!=repo { fail DecisionScope { message:"worktree does not belong to the requested repo" } }
+    if wt!="new-child" && wt!="new-top-level" && !matches("^id:[^:]+::/.*\\z",wt) {
+        fail DecisionScope { message:"route decisions require new-child, new-top-level or a stable id:<repo-id>::<path> worktree" }
+    }
+    let raw=read(opt(c,"--task"))?
+    let spec=read(opt(c,"--spec-file"))?
+    let task=parse_json(raw)?
+    if !task.is_object() { fail DecisionError { message:"task must be a JSON object" } }
+    let b=parsed(object(["task_sha256",q(receipt_digest(raw)),"spec_sha256",q(receipt_digest(spec)),
+        "profile",q(name),"item","$item","repo",q(repo),"worktree",q(wt)]))
+    let rules=read_json(setting("ROUTING_RULES","${toolkit()?}/config/routing-rules.json"))?
+    let why=rule_error(rules)
+    if why!="" { fail Problem { message:why } }
+    let root=protected_root()?
+    let folder="$root/route-decisions"
+    let claims=Vec.new<EventClaim>()
+    let evidence=Vec.new<str>()
+    let flags=Vec.new<str>()
+    let escalated=false
+    if delegated {
+        b=parsed(update_json(b,["selector",q(sel),"approver",q(approver)]))
+        let question=opt(c,"--question-ref")
+        let expected=delegate_message(task,b,sel,parsed(optional_arg(c,"--question-ref")))
+        try {
+            if seconds>7200 { fail DecisionError { message:"delegated approval TTL cannot exceed 2 hours" } }
+            let grant=delegate_grant(folder,profile)?
+            let gitem=val(grant,"item").as_i64() ?? 0
+            reserved_event(profile,item,question,false)?
+            reserved_event(profile,gitem,event,false)?
+            let audit=decision_audit(root,task,name,item)?
+            delegate_route(task,b,sel,rules,audit)?
+            escalated=audit.escalated
+            flags=audit.flags.clone()
+            b=parsed(update_json(b,delegate_evidence(grant,item,event,question,expected)?))
+            claims.push(EventClaim { item,event:question.clone(),label:"question event" })
+            claims.push(EventClaim { item:gitem,event:event.clone(),label:"delegate approval event" })
+            for claim in claims { decision_unclaimed(folder,claim)? }
+        } catch { DecisionError { message }=>fail DecisionError { message:"$message; expected comment: $expected" },_=>? }
+    } else {
+        let exact=decision_exact(task,b,sel,event)?
+        if exact=="" { let _=decision_served(sel,rules)? }
+        let implement=field(task,"role")=="implement" && sel=="openai-codex/gpt-6.3-astra:high"
+        let review=decision_review(task,sel,rules)?
+        if implement { decision_implement(task,sel,wt,rules)? }
+        if review {
+            let writer=route_family(field(task,"writer_model"),val(rules,"models"))
+            if writer=="" || writer=="gpt" { fail DecisionError { message:"owner-pinned Astra review requires another model family than the writer" } }
+        }
+        if implement || review {
+            b=parsed(update_json(b,["route_lane",q(if implement { "implement-astra63-owner" } else { "review-astra63-owner" }),
+                "role",val(task,"role").encode(),"task",val(task,"id").encode()]))
+        }
+        let audit=decision_audit(root,task,name,item)?
+        flags=audit.flags.clone()
+        escalated=audit.escalated
+        if !matches("^\\S+\\z",event) {
+            let label=if flags.contains("high_risk") { "high_risk" } else { "owner approval" }
+            fail DecisionError { message:"$label requires --approver owner with --owner-ref (item event ID)" }
+        }
+        if implement { confirm_implementation(profile,item,event,wt)? }
+        b=parsed(update_json(b,["selector",q(sel),"approver",q(approver),"owner_ref",q(event)]))
+        claims.push(EventClaim { item,event:event.clone(),label:"owner event" })
+        decision_unclaimed(folder,claims[0])?
+        let row=decision_owner(item,event)?
+        let body=field(val(row,"data"),"text")
+        if exact!="" && body.trim()!=exact { fail DecisionError { message:"owner launch comment must be exactly: $exact" } }
+        if exact=="" && body.trim().starts_with("approve-exact-dispatch ") { fail DecisionError { message:"an exact launch comment cannot authorize an ordinary route" } }
+        b=decision_repair(root,b,task,sel,rules,body,val(row,"at"))?
+        evidence=["owner_event_text",q(body),"owner_event_sha256",q(receipt_digest(body))]
+    }
+    if c.opts.contains("--dry-run") { return json_line(parsed(update_json(b,["dry_run","true"]))) }
+    let id=run_uuid("",false).replace("-","")
+    let _=receipt_id(id)?
+    let now=std.time.wall_ns()/1000000000
+    let record=parsed(update_json(parsed(update_json(b,evidence)),["schema","2","id",q(id),"reason",q(reason),
+        "risk_flags",std.json.encode(unique_sorted(flags)),"issued_at","$now","expires_at","${now+seconds}"]))
+    if !escalated { set_field(mut record,"override_by",q("owner")) }
+    let mask=Codec.mask(63)
+    try { std.sys.Fs.make_dir_all(folder)? } catch { std.sys.IoError { kind,path }=>{ let _=Codec.mask(mask);fail std.sys.IoError { kind,path } } }
+    let _=Codec.mask(mask)
+    let dir=std.os.DirFd.open_dir(folder)?
+    defer std.os.DirFd.close_quiet(move dir)
+    for claim in claims {
+        try { reserve_event(dir,claim.item,claim.event,claim.label,id)? } catch { Problem { message }=>fail DecisionError { message },_=>? }
+    }
+    publish_receipt(dir,id,"${json_line(record)}\n")?
+    json_line(parsed(update_json(b,["id",q(id)])))
+}

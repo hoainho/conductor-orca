@@ -1,0 +1,1166 @@
+{
+  "account": "fixed fixture only",
+  "count": 28,
+  "differences": [
+    "owner",
+    "delegate",
+    "wrong-repo",
+    "partial"
+  ],
+  "cases": {
+    "owner": {
+      "v9": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approver\": \"owner\", \"expires_at\": 86400, \"id\": \"<receipt>\", \"item\": 7, \"owner_event_sha256\": \"e784fc4e8193819fc7f0b57d81cf541486e74e8f58d3f0caca5bab2de4676b38\", \"owner_event_text\": \"duy\\u1ec7t\", \"owner_ref\": \"e5\", \"profile\": \"personal\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "5eabf8803ca7d0b91168c3987aaff276a6bfed01ca3b0749948c92357e283b42"
+          ],
+          "owner-event-3916a4ed1807091fc5d9853014307316766b54aad6451a1054bc9974d8d014ce.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approver\": \"owner\", \"expires_at\": 86400, \"id\": \"<receipt>\", \"item\": 7, \"owner_event_sha256\": \"e784fc4e8193819fc7f0b57d81cf541486e74e8f58d3f0caca5bab2de4676b38\", \"owner_event_text\": \"duy\\u1ec7t\", \"owner_ref\": \"e5\", \"profile\": \"personal\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "26e12ec130916b33391fc21bd5f4a515603c7a92a7dbefdc0911625f128fe13b"
+          ],
+          "owner-event-3916a4ed1807091fc5d9853014307316766b54aad6451a1054bc9974d8d014ce.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approver\": \"owner\", \"expires_at\": 86400, \"id\": \"<receipt>\", \"item\": 7, \"owner_event_sha256\": \"e784fc4e8193819fc7f0b57d81cf541486e74e8f58d3f0caca5bab2de4676b38\", \"owner_event_text\": \"duy\\u1ec7t\", \"owner_ref\": \"e5\", \"profile\": \"personal\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "9f3f19ad9a97926d38a170979f62e4dc6adcf441e385fb3d056b3a8ba7dd230b"
+          ],
+          "owner-event-3916a4ed1807091fc5d9853014307316766b54aad6451a1054bc9974d8d014ce.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "delegate": {
+      "v9": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"delegate\", \"delegated_approval\": {\"item\": 8, \"event\": \"e1\", \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"wait_minutes\": 15}, \"question_ref\": \"e2\", \"approval_ref\": \"e5\", \"question_at\": 2000, \"approval_at\": 902000, \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: question event already claimed by a route decision; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approval_at\": 902000, \"approval_ref\": \"e5\", \"approver\": \"delegate\", \"delegated_approval\": {\"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"event\": \"e1\", \"item\": 8, \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"wait_minutes\": 15}, \"expires_at\": 7200, \"id\": \"<receipt>\", \"item\": 7, \"profile\": \"personal\", \"question_at\": 2000, \"question_ref\": \"e2\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "54f79e23f1b621431781aeff247ed0582f7a326a3793f9b2135da990a405c83d"
+          ],
+          "owner-event-030bcd29b1cfa22643261e7b00a733d53b036058013470b6182d8abeb9a7ef75.claim": [
+            "0o600",
+            "<receipt>"
+          ],
+          "owner-event-168f04278e4dff0f97fe63e7ff60a9b990e4661e88725dc71a91c64362cae2c4.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\nbot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"delegate\", \"delegated_approval\": {\"item\": 8, \"event\": \"e1\", \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"wait_minutes\": 15}, \"question_ref\": \"e2\", \"approval_ref\": \"e5\", \"question_at\": 2000, \"approval_at\": 902000, \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: question event already claimed by a route decision; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approval_at\": 902000, \"approval_ref\": \"e5\", \"approver\": \"delegate\", \"delegated_approval\": {\"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"event\": \"e1\", \"item\": 8, \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"wait_minutes\": 15}, \"expires_at\": 7200, \"id\": \"<receipt>\", \"item\": 7, \"profile\": \"personal\", \"question_at\": 2000, \"question_ref\": \"e2\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "21ac6626def3f73f84753ab6ca3811b61d4c145f9195db2bb4aa86ace9364766"
+          ],
+          "owner-event-030bcd29b1cfa22643261e7b00a733d53b036058013470b6182d8abeb9a7ef75.claim": [
+            "0o600",
+            "<receipt>"
+          ],
+          "owner-event-168f04278e4dff0f97fe63e7ff60a9b990e4661e88725dc71a91c64362cae2c4.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\nbot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"delegate\", \"delegated_approval\": {\"item\": 8, \"event\": \"e1\", \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"wait_minutes\": 15}, \"question_ref\": \"e2\", \"approval_ref\": \"e5\", \"question_at\": 2000, \"approval_at\": 902000, \"id\": \"<receipt>\"}\n",
+            ""
+          ],
+          [
+            2,
+            "",
+            "route-decision: question event already claimed by a route decision; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approval_at\": 902000, \"approval_ref\": \"e5\", \"approver\": \"delegate\", \"delegated_approval\": {\"bot_id\": \"11111111-2222-3333-4444-555555555555\", \"event\": \"e1\", \"item\": 8, \"text_sha256\": \"fdeb33892d1867626d6d2b06b5596653202e6a3ed9962cc4f542d86ba06837b1\", \"wait_minutes\": 15}, \"expires_at\": 7200, \"id\": \"<receipt>\", \"item\": 7, \"profile\": \"personal\", \"question_at\": 2000, \"question_ref\": \"e2\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "e8fb33c529210075b01d379f011a5b834d457ad822ff51cd8a92f665e8671b30"
+          ],
+          "owner-event-030bcd29b1cfa22643261e7b00a733d53b036058013470b6182d8abeb9a7ef75.claim": [
+            "0o600",
+            "<receipt>"
+          ],
+          "owner-event-168f04278e4dff0f97fe63e7ff60a9b990e4661e88725dc71a91c64362cae2c4.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\nbot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      }
+    },
+    "delegate-early": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate must wait 15 minutes after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate must wait 15 minutes after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate must wait 15 minutes after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      }
+    },
+    "delegate-answered": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner acted after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner acted after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner acted after the question; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\nbot item show 7 --environment local --json\n"
+      }
+    },
+    "wrong-actor": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "wrong-text": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate comment does not match the route binding; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate comment does not match the route binding; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: delegate comment does not match the route binding; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 8 --environment local --json\n"
+      }
+    },
+    "dry-run": {
+      "v9": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"dry_run\": true}\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"dry_run\": true}\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"dry_run\": true}\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "bad-grant": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: missing or malformed delegated_approval; expected comment: approve-delegated {\"item\":7,\"profile\":\"personal\",\"question\":\"e2\",\"repo\":\"id:repo\",\"role\":\"implement\",\"selector\":\"anthropic/claude-sonnet-5-6:high\",\"spec_sha256\":\"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\",\"task\":\"fixture\",\"task_sha256\":\"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\",\"worktree\":\"new-child\"}\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "reserved": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: this owner event is the profile's standing_run_approval; a receipt needs its own comment\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: this owner event is the profile's standing_run_approval; a receipt needs its own comment\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: this owner event is the profile's standing_run_approval; a receipt needs its own comment\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "malformed": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "wrong-repo": {
+      "v9": {
+        "rows": [
+          [
+            10,
+            "",
+            "route-decision: scope refused: repo id:else is not in profile personal; correct the profile, repo, or worktree and retry\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            10,
+            "",
+            "route-decision: repo id:else is not in profile personal\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            10,
+            "",
+            "route-decision: repo id:else is not in profile personal\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "bad-selector": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: expected a provider/model:level selector and nonempty reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: expected a provider/model:level selector and nonempty reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: expected a provider/model:level selector and nonempty reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "expired": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: TTL must be a positive duration, e.g. 24h\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: TTL must be a positive duration, e.g. 24h\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: TTL must be a positive duration, e.g. 24h\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "exact": {
+      "v9": {
+        "rows": [
+          [
+            9,
+            "",
+            "route-decision: exact override mismatch: profile\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            9,
+            "",
+            "route-decision: exact override mismatch: profile\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            9,
+            "",
+            "route-decision: exact override mismatch: profile\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "non-executable": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: could not verify owner approval with Orca\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: could not verify owner approval with Orca\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: could not verify owner approval with Orca\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "wrong-identity": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Orca did not confirm the item for owner approval\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Orca did not confirm the item for owner approval\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: Orca did not confirm the item for owner approval\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "no-event": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event is missing or is not an owner comment on this item\n"
+          ]
+        ],
+        "files": {},
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "legacy": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a legacy route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.used": [
+            "0o600",
+            "{\"id\": \"<receipt>\", \"schema\": 1, \"approver\": \"owner\", \"item\": 7, \"owner_ref\": \"e5\"}"
+          ]
+        },
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a legacy route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.used": [
+            "0o600",
+            "{\"id\": \"<receipt>\", \"schema\": 1, \"approver\": \"owner\", \"item\": 7, \"owner_ref\": \"e5\"}"
+          ]
+        },
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: owner event already claimed by a legacy route decision\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.used": [
+            "0o600",
+            "{\"id\": \"<receipt>\", \"schema\": 1, \"approver\": \"owner\", \"item\": 7, \"owner_ref\": \"e5\"}"
+          ]
+        },
+        "calls": ""
+      }
+    },
+    "partial": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: 'schema'\n"
+          ]
+        ],
+        "files": {
+          "<receipt>.used": [
+            "0o600",
+            "{}"
+          ]
+        },
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"id\": \"<receipt>\"}\n",
+            ""
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approver\": \"owner\", \"expires_at\": 86400, \"id\": \"<receipt>\", \"item\": 7, \"owner_event_sha256\": \"e784fc4e8193819fc7f0b57d81cf541486e74e8f58d3f0caca5bab2de4676b38\", \"owner_event_text\": \"duy\\u1ec7t\", \"owner_ref\": \"e5\", \"profile\": \"personal\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "55b6b974108fde407764da72a4dfc00807c02631237710f5067e87908eb95384"
+          ],
+          "<receipt>.used": [
+            "0o600",
+            "{}"
+          ],
+          "owner-event-3916a4ed1807091fc5d9853014307316766b54aad6451a1054bc9974d8d014ce.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 7 --environment local --json\n"
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "{\"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"profile\": \"personal\", \"item\": 7, \"repo\": \"id:repo\", \"worktree\": \"new-child\", \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"approver\": \"owner\", \"owner_ref\": \"e5\", \"id\": \"<receipt>\"}\n",
+            ""
+          ]
+        ],
+        "files": {
+          "<receipt>.json": [
+            "0o600",
+            "{\"approver\": \"owner\", \"expires_at\": 86400, \"id\": \"<receipt>\", \"item\": 7, \"owner_event_sha256\": \"e784fc4e8193819fc7f0b57d81cf541486e74e8f58d3f0caca5bab2de4676b38\", \"owner_event_text\": \"duy\\u1ec7t\", \"owner_ref\": \"e5\", \"profile\": \"personal\", \"reason\": \"fixture\", \"repo\": \"id:repo\", \"risk_flags\": [\"high_risk\"], \"schema\": 2, \"selector\": \"anthropic/claude-sonnet-5-6:high\", \"spec_sha256\": \"ac6547747b5bd69d39e98df37bcf0c2bd9d2cc1f7a8d9b97b059f4e50b6e94a7\", \"task_sha256\": \"b6fc4636f716e8c82330747272f212bfd9541a59fbd83e97d0bdf3b06761044d\", \"worktree\": \"new-child\"}"
+          ],
+          "<receipt>.sha256": [
+            "0o600",
+            "72aa7e4c369e12fb2be1972848c2cf8ab75085b84423067c7a60f82ef71f948b"
+          ],
+          "<receipt>.used": [
+            "0o600",
+            "{}"
+          ],
+          "owner-event-3916a4ed1807091fc5d9853014307316766b54aad6451a1054bc9974d8d014ce.claim": [
+            "0o600",
+            "<receipt>"
+          ]
+        },
+        "calls": "bot item show 7 --environment local --json\n"
+      }
+    },
+    "rejected": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: deprecated: d\u00f9ng owner ho\u1eb7c lu\u1eadt x\u00e1c \u0111\u1ecbnh\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: deprecated: d\u00f9ng owner ho\u1eb7c lu\u1eadt x\u00e1c \u0111\u1ecbnh\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: deprecated: d\u00f9ng owner ho\u1eb7c lu\u1eadt x\u00e1c \u0111\u1ecbnh\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "bad-item": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'bad'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'bad'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --item: invalid int value: 'bad'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "bad-approver": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --approver: invalid choice: 'no' (choose from 'nho', 'owner', 'delegate')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --approver: invalid choice: 'no' (choose from 'nho', 'owner', 'delegate')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: argument --approver: invalid choice: 'no' (choose from 'nho', 'owner', 'delegate')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "no-task": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: [Errno 2] No such file or directory: '<home>/task'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: [Errno 2] No such file or directory: '<home>/task'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "route-decision: [Errno 2] No such file or directory: '<home>/task'\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "help": {
+      "v9": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision [-h] {record} ...\n\nAppend-only approvals for audited Jev routes.\n\npositional arguments:\n  {record}\n\noptions:\n  -h, --help  show this help message and exit\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision [-h] {record} ...\n\nAppend-only approvals for audited Jev routes.\n\npositional arguments:\n  {record}\n\noptions:\n  -h, --help  show this help message and exit\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision [-h] {record} ...\n\nAppend-only approvals for audited Jev routes.\n\npositional arguments:\n  {record}\n\noptions:\n  -h, --help  show this help message and exit\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "help-record": {
+      "v9": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            0,
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --task TASK\n  --profile PROFILE\n  --item ITEM\n  --repo REPO\n  --worktree WORKTREE   new-child, new-top-level or a stable existing worktree\n                        ID\n  --spec-file SPEC_FILE\n  --selector SELECTOR\n  --approver {nho,owner,delegate}\n  --reason REASON\n  --owner-ref OWNER_REF\n                        owner comment event, or delegate comment event on the\n                        grant item\n  --question-ref QUESTION_REF\n                        dispatched item's ask event; required for --approver\n                        delegate\n  --ttl TTL             positive duration in s, m, h or d (default 24h for\n                        owner, 2h for delegate)\n  --dry-run             verify approval and print binding without claiming it\n",
+            ""
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "empty": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: the following arguments are required: command\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: the following arguments are required: command\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: the following arguments are required: command\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "command": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: argument command: invalid choice: 'other' (choose from 'record')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: argument command: invalid choice: 'other' (choose from 'record')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision [-h] {record} ...\nroute-decision: error: argument command: invalid choice: 'other' (choose from 'record')\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    },
+    "required": {
+      "v9": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: the following arguments are required: --task, --profile, --item, --repo, --worktree, --spec-file, --selector, --approver, --reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "direct": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: the following arguments are required: --task, --profile, --item, --repo, --worktree, --spec-file, --selector, --approver, --reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      },
+      "public": {
+        "rows": [
+          [
+            2,
+            "",
+            "usage: route-decision record [-h] --task TASK --profile PROFILE --item ITEM\n                             --repo REPO --worktree WORKTREE --spec-file\n                             SPEC_FILE --selector SELECTOR --approver\n                             {nho,owner,delegate} --reason REASON\n                             [--owner-ref OWNER_REF]\n                             [--question-ref QUESTION_REF] [--ttl TTL]\n                             [--dry-run]\nroute-decision record: error: the following arguments are required: --task, --profile, --item, --repo, --worktree, --spec-file, --selector, --approver, --reason\n"
+          ]
+        ],
+        "files": {},
+        "calls": ""
+      }
+    }
+  }
+}

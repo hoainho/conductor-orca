@@ -1,0 +1,28 @@
+namespace conductor
+fn decision_cli(args:Vec<str>) -> Reply needs { Codec,std.sys.Fs,std.sys.Process,std.sys.Env,std.sys.Clock,std.os.Libc,std.sys.Random } {
+    if args.is_empty() || args[0]!="record" {
+        let c=parse_cli("route-decision",args,["command"],[],[],[])
+        if c.stop is .Some(r) { return r.clone() }
+        return diagnostic("route-decision",manual("route-decision").split("\n\n")[0],"argument command: invalid choice: ${repr(c.pos[0])} (choose from 'record')")
+    }
+    let required:Vec<str>=["--task","--profile","--item","--repo","--worktree","--spec-file","--selector","--approver","--reason"]
+    let values=required.clone()
+    for a in ["--owner-ref","--question-ref","--ttl"] { values.push(a.clone()) }
+    let rest=Vec.new<str>()
+    for i in 1u64..args.len() { rest.push(args[i].clone()) }
+    let c=parse_cli("route-decision record",rest,[],["--dry-run"],values,required)
+    if c.stop is .Some(r) { return r.clone() }
+    try {
+        let out=decision_record(c)?
+        Reply { code:0,out:"$out\n" }
+    } catch {
+        DecisionScope { message }=>Reply { code:10,err:"route-decision: scope refused: $message; correct the profile, repo, or worktree and retry\n" },
+        DecisionError { message }=>Reply { code:if exact_model(opt(c,"--selector")) { 9u8 } else { 2u8 },err:"route-decision: $message\n" },
+        Problem { message }=>Reply { code:2,err:"route-decision: $message\n" },
+        std.sys.IoError { kind,path }=>{
+            let why=if kind==.NotPermitted { "[Errno 1] Operation not permitted: ${repr(path)}" } else { run_io_message(kind,path) }
+            Reply { code:2,err:"route-decision: $why\n" }
+        },
+        std.os.Errno { code }=>Reply { code:2,err:"route-decision: [Errno $code] cannot access route decision\n" }
+    }
+}

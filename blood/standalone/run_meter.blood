@@ -68,9 +68,9 @@ fn seat_history(file:str,now:f64) -> Map<str,SeatWeek> needs { std.sys.Fs,std.sy
     }
     weeks
 }
-struct MeterSample { seats:Map<str,str>,keys:Vec<str>,weeks:Map<str,SeatWeek>,blocked:Map<str,f64> }
+struct MeterSample { seats:Map<str,str>,keys:Vec<str>,weeks:Map<str,SeatWeek>,blocked:Map<str,f64>,short:Map<str,f64> }
 fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> MeterSample {
-    let s=MeterSample { seats:Map.new<str,str>(),keys:[],weeks:Map.new<str,SeatWeek>(),blocked:Map.new<str,f64>() }
+    let s=MeterSample { seats:Map.new<str,str>(),keys:[],weeks:Map.new<str,SeatWeek>(),blocked:Map.new<str,f64>(),short:Map.new<str,f64>() }
     for i in 0..src.reports.len() {
         let r=src.reports[i].clone()
         let m=val(r,"metadata")
@@ -98,6 +98,10 @@ fn seat_measurements(src:SeatReports,history:Map<str,SeatWeek>,now:f64) -> Meter
             let w=val(lim,"window")
             let a=val(lim,"amount")
             let remaining=val(a,"remainingFraction")
+            if field(w,"id")=="5h" && remaining.is_number() && num(remaining)>=0.0 && num(remaining)<=1.0 {
+                let used=std.f64.max(s.short.lookup(key) ?? 0.0,1.0-num(remaining))
+                s.short.insert(key.clone(),used)
+            }
             let stopped=weekly_empty(field(lim,"status"),val(a,"usedFraction")) || (remaining.is_number() && num(remaining)<=0.0)
             if field(lim,"id")=="devin:quota:daily" && stopped && num(balance)>0.0 { blocked=true }
             if field(lim,"id")!="devin:quota:weekly" || field(w,"id")!="7d" { continue }

@@ -26,7 +26,9 @@ fn receipt_publish(dir:std.os.DirFd,name:str,data:str) needs { std.sys.Random,st
     } catch { std.os.Errno { code }=>{ dir.unlink_at(tmp,0)?; fail std.os.Errno { code } } }
     dir.unlink_at(tmp,0)?
 }
-fn receipt_read(dir:std.os.DirFd,name:str) -> str needs { std.os.Libc } fails { std.os.Errno,Problem } {
+struct PrivateRecord { text:str,mtime:i64 }
+fn receipt_read(dir:std.os.DirFd,name:str) -> str needs { std.os.Libc } fails { std.os.Errno,Problem } { private_record(dir,name)?.text.clone() }
+fn private_record(dir:std.os.DirFd,name:str) -> PrivateRecord needs { std.os.Libc } fails { std.os.Errno,Problem } {
     let fd=dir.open_at_bytes(name,std.os.O_RDONLY|std.os.o_nofollow()|std.os.O_NONBLOCK,0)?
     defer std.os.close_quiet(move fd)
     let info=fd.fstat()?
@@ -41,7 +43,9 @@ fn receipt_read(dir:std.os.DirFd,name:str) -> str needs { std.os.Libc } fails { 
         if n==0 { break }
         data.push_bytes(buf[..n])
     }
-    try { data.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(data,at) } }
+    let text=try { data.to_str()? } catch { std.Malformed { at }=>fail Problem { message:utf8_error(data,at) } }
+    let stamp=std.sys.stat_mtime(info)
+    PrivateRecord { text,mtime:stamp.sec*1000000000+stamp.nsec }
 }
 fn reserve_event(dir:std.os.DirFd,item:i64,event:str,label:str,id:str) needs { Codec,std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
     let checked_id=receipt_id(id)?

@@ -187,3 +187,15 @@ void conductor_forward(int32_t pid,int32_t sig) {
         sigaction(sig,&sa,&saved[sig]);
     } else sigaction(sig,&saved[sig],NULL);
 }
+
+// Darwin ICU C ABI. The caller selects normalization, folding and buffer limits.
+extern const void *unorm2_getNFDInstance(int32_t *);
+extern int32_t unorm2_normalize(const void *,const uint16_t *,int32_t,uint16_t *,int32_t,int32_t *);
+extern int32_t u_strFoldCase(uint16_t *,int32_t,const uint16_t *,int32_t,uint32_t,int32_t *);
+int32_t conductor_unicode(uint32_t op,const uint16_t *src,size_t n,uint16_t *dst,size_t cap) {
+    if (n>INT32_MAX || cap>INT32_MAX) return -1;
+    int32_t status=0;
+    int32_t size=op==0 ? unorm2_normalize(unorm2_getNFDInstance(&status),src,n,dst,cap,&status)
+                       : u_strFoldCase(dst,cap,src,n,0,&status);
+    return status>0 ? -1 : size;
+}

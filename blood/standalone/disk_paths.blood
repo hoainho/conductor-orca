@@ -1,0 +1,121 @@
+namespace conductor
+struct Referent { key:str,source:str }
+struct Protections { direct:Vec<Referent>=[],variables:Vec<Referent>=[],errors:Vec<str>=[],unresolved:Vec<str>=[] }
+fn disk_resolve(raw:str,depth:u64) -> str needs { std.sys.Fs } fails { Problem } {
+    if !raw.starts_with("/") || raw.contains("\x00") { fail Problem { message:"ValueError" } }
+    if depth>40 { fail Problem { message:"RuntimeError" } }
+    let current="/"
+    for part in raw.split("/") {
+        if part=="" || part=="." { continue }
+        if part==".." { if current!="/" { current=parent_dir(current) };continue }
+        let path=if current=="/" { "/$part" } else { "$current/$part" }
+        let linked=try { std.sys.Fs.lstat(path)?.kind==.Symlink } catch {
+            std.sys.IoError { kind:.NotFound,.. } | std.sys.IoError { kind:.NotDir,.. }=>false,
+            std.sys.IoError { kind,.. }=>fail Problem { message:disk_io(kind) }
+        }
+        if linked {
+            let link=try { std.sys.Fs.read_link(path)? } catch { std.sys.IoError { kind,.. }=>fail Problem { message:disk_io(kind) } }
+            current=disk_resolve(if link.starts_with("/") { link.clone() } else { "$current/$link" },depth+1)?
+        } else { current=path }
+    }
+    current
+}
+fn disk_reference(mut refs:Protections,s:Storage,input:str,source:str) -> bool needs { Codec,std.sys.Fs } fails { Problem } {
+    let path=input.clone()
+    for token in ["~","$$HOME","$${HOME}"] {
+        if input==token || input.starts_with("$token/") { path="${s.home}${after(input,token.len())}";break }
+    }
+    if path.starts_with("/") { refs.direct.push(Referent { key:disk_key(std.path.normalize(path))?,source:source.clone() }) }
+    let target=try { disk_resolve(path,0)? } catch {
+        Problem { message }=>{ refs.unresolved.push("$source: reference-path-unresolved ($message)");return false }
+    }
+    if target!=std.path.normalize(path) { refs.direct.push(Referent { key:disk_key(target)?,source:source.clone() }) }
+    true
+}
+fn disk_refs(refs:Protections,path:str,relative:str) -> (Vec<str>,Vec<str>) needs { Codec } fails { Problem } {
+    let key=disk_key(path)?
+    let rel=disk_key(relative)?
+    let parts=rel.split("/")
+    let leaf=parts[parts.len()-1].clone()
+    let found=Vec.new<str>()
+    let pending=Vec.new<str>()
+    for row in refs.direct {
+        if row.key==key || row.key.starts_with("$key/") { found.push(row.source.clone()) }
+    }
+    for row in refs.variables {
+        if row.key.split("/")[0]==leaf || "/${row.key}/".contains("/$rel/") { pending.push(row.source.clone()) }
+    }
+    (unique_sorted(found),unique_sorted(pending))
+}
+fn disk_rstrip(input:str,chars:str) -> str {
+    let end=input.len()
+    while end>0 && input.byte(end-1)<128 && chars.contains(piece(input,end-1,end)) { end-=1 }
+    piece(input,0,end)
+}
+fn disk_bounded(value:str,start:u64) -> Vec<str> needs { Codec } fails { Problem } {
+    let out:Vec<str>=[value.clone()]
+    let h=Codec.compile("[^\\w\\s./-]")
+    if h==0 { fail Problem { message:"path boundary unavailable" } }
+    defer Codec.close_re(h)
+    let at=start
+    while at<value.len() {
+        let a=0u64
+        let b=0u64
+        let status=Codec.search(h,value,at,mut a,mut b)
+        if status== -1 { break }
+        if status<0 || b<=at { fail Problem { message:"path boundaries unavailable" } }
+        let prefix=piece(value,0,a)
+        out.push(prefix.clone())
+        let short=disk_rstrip(prefix,". \t")
+        if short!=prefix { out.push(short) }
+        at=b
+    }
+    out
+}
+fn disk_hex(c:u8) -> u8 {
+    if c>=48 && c<=57 { c-48 } else if c>=65 && c<=70 { c-55 } else if c>=97 && c<=102 { c-87 } else { 16u8 }
+}
+fn disk_unquote(raw:str) -> str {
+    let bytes=Vec.new<u8>()
+    let i=0u64
+    while i<raw.len() {
+        if raw.byte(i)==37 && i+2<raw.len() {
+            let a=disk_hex(raw.byte(i+1))
+            let b=disk_hex(raw.byte(i+2))
+            if a<16 && b<16 { bytes.push(a*16+b);i+=3;continue }
+        }
+        bytes.push(raw.byte(i))
+        i+=1
+    }
+    std.text.from_utf8_lossy(bytes)
+}
+fn disk_text(mut refs:Protections,s:Storage,raw:str,source:str) needs { Codec,std.sys.Fs } fails { Problem } {
+    let msg=disk_unquote(raw).replace("file://localhost/","/").replace("file:///","/")
+    for v in disk_match("(['\"])(~|\\$$\\{?[A-Za-z_]\\w*\\}?)\\1/",msg)? {
+        msg=msg.replace(v,"${piece(v,1,v.len()-2)}/")
+    }
+    for v in disk_match("(?P<quote>['\\\"`])(?P<path>(?:~|\\$$HOME|\\$$\\{HOME\\})?/[^'\\\"`\\r\\n]*)(?P=quote)|(?<![\\w./-])(?:~|\\$$HOME|\\$$\\{HOME\\})?/(?:\\\\ |[^\\s'\\\"`,;:\\[\\]{}()<>|&\\\\])+",msg)? {
+        let quoted="'\"\x60".contains(piece(v,0,1))
+        let path=(if quoted { piece(v,1,v.len()-1) } else { disk_rstrip(v,".!?") }).replace("\\ "," ")
+        if path=="" || (!quoted && path.starts_with("//")) { continue }
+        for value in disk_bounded(path,locate(path,"/")+1)? { let _=disk_reference(mut refs,s,value,source)? }
+    }
+    for v in disk_match("(?P<quote>['\\\"`])\\$$(?:\\{(?P<qvar>[A-Za-z_]\\w*)\\}|(?P<qvarb>[A-Za-z_]\\w*))/(?P<qtail>[^'\\\"`\\r\\n]*)(?P=quote)|(?<![\\w$$\\\\])\\$$(?:\\{(?P<var>[A-Za-z_]\\w*)\\}|(?P<varb>[A-Za-z_]\\w*))/(?P<tail>(?:\\\\ |[^\\s'\\\"`,;:\\[\\]{}()<>|&\\\\])*)",msg)? {
+        let quoted="'\"\x60".contains(piece(v,0,1))
+        let path=if quoted { piece(v,1,v.len()-1) } else { disk_rstrip(v,".!?") }
+        let start=locate(path,"/")
+        let name=piece(path,0,start)
+        if name=="$$HOME" || name=="$${HOME}" { continue }
+        for value in disk_bounded(after(path,start+1).replace("\\ "," "),0)? {
+            let parts=Vec.new<str>()
+            for part in value.split("/") { if part!="" && part!="." { parts.push(part.clone()) } }
+            if !parts.is_empty() { refs.variables.push(Referent { key:disk_key(std.text.join(parts,"/"))?,source:source.clone() }) }
+        }
+    }
+}
+fn disk_data(mut refs:Protections,s:Storage,data:std.json.Value,source:str) needs { Codec,std.sys.Fs } fails { Problem } {
+    if data.is_str() { disk_text(mut refs,s,text(data),source)? }
+    else if data.is_object() {
+        for k in keys(data) { disk_text(mut refs,s,k,source)?;disk_data(mut refs,s,val(data,k),source)? }
+    } else if data.is_array() { for i in 0..data.len() { disk_data(mut refs,s,elem(data,i),source)? } }
+}

@@ -1,6 +1,7 @@
 namespace conductor
 
 extern service Codec {
+    fn unicode(op:u32,src:[u16],mut dst:[u16]) -> i32 = "conductor_unicode"
     fn spawn(args:[u8],env:[u8],mut error:[u8]) -> i32 = "conductor_spawn"
     fn wait_child(pid:i32,blocking:i32,mut status:i32) -> i32 = "conductor_wait"
     fn forward(pid:i32,sig:i32) = "conductor_forward"

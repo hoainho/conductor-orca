@@ -42,7 +42,7 @@ def manifest(work,candidate):
         commands[name]=dict(embedded_python=python,linked=libs,sha256=digest(binary),
                             public_launcher=digest(candidate/"bin"/name),git_blob=output("git","hash-object",binary))
     source_files=[p for p in HERE.rglob("*") if p.is_file() and
-                  not {"independent","vertical","runtime","services","__pycache__"}.intersection(p.parts)
+                  not {"independent","vertical","runtime","services","parity","__pycache__"}.intersection(p.parts)
                   and p.suffix not in (".json",".md")]
     source_files.extend(p for p in (ROOT/"tests/compatibility").iterdir() if p.is_file())
     source_files.extend((ROOT/"schemas").glob("*.json"))

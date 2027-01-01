@@ -124,7 +124,7 @@ fn gate_read(raw:std.json.Value,rules:std.json.Value,t:f64,old:std.json.Value,fa
         distinct.push(seat.clone())
         if reset.is_none() || week.reset<(reset ?? 0.0) { reset=.Some(week.reset) }
         sum+=week.left
-        rows.push(Account { name:"devin",id:seat.clone(),identity:"",email:"",anon:false,left:week.left,used:.None,
+        rows.push(Account { name:"devin",id:seat.clone(),identity:"",email:"",anon:false,left:week.left,used:sample.short.lookup(seat),
             label:id.clone(),week:.Some(week.left),reset:.Some(week.reset),balance:week.balance.as_f64() })
     }
     if !rows.is_empty() {

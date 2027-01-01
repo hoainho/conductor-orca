@@ -78,14 +78,14 @@ fn first_chars(s: str, limit: u64) -> str {
 fn diagnostic_text(err: [u8], out: [u8]) -> str {
     first_chars(if err.len() != 0 { std.text.from_utf8_lossy(err).trim() } else { std.text.from_utf8_lossy(out).trim() },300)
 }
-fn send_notice(body: str, mut err: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+fn send_notice(subject:str, body: str, mut err: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
     let dir = setting("TMPDIR","/tmp")
     let (pid,nonce) = std.sys.Fs.temp_seed("quota-notice")
     let path = std.path.join(dir,"quota-notice-$pid-$nonce.tmp")
     exclusive(path,body,384)?
     let program = setting("ORCA","orca")
     let cmd = std.sys.command(program)
-    let args: Vec<str> = ["orchestration","send","--to","bot:BOSS","--type","status","--subject","Cảnh báo quota","--body-file",path.clone(),"--json"]
+    let args: Vec<str> = ["orchestration","send","--to","bot:BOSS","--type","status","--subject",subject.clone(),"--body-file",path.clone(),"--json"]
     for arg in args { std.sys.arg(mut cmd,arg) }
     std.sys.timeout(mut cmd,60000000000)
     let status = try {
@@ -133,7 +133,7 @@ fn alert_state(mut r: Reading, rules: std.json.Value, path: str, now: i64, send:
     if send {
         message.push("\nMã thông báo (idempotency): alert:${token12(compact(sig))}")
         persist(path,r,delivered,true,now)?
-        outcome = send_notice(message,mut err)?
+        outcome = send_notice("Cảnh báo quota",message,mut err)?
     }
     if outcome != "rejected" { delivered = sig }
     persist(path,r,delivered,false,now)?

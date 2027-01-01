@@ -1,0 +1,134 @@
+namespace conductor
+
+fn delegate_grant(dir:str,profile:std.json.Value) -> std.json.Value needs { Codec,std.os.Libc } fails { std.os.Errno,DecisionError,Problem } {
+    let grant=val(profile,"delegated_approval")
+    let schema=val(val(parsed(profile_schema()),"properties"),"delegated_approval")
+    if !validate(grant,schema.encode()).is_empty() { fail DecisionError { message:"missing or malformed delegated_approval" } }
+    let item=val(grant,"item").as_i64() ?? 0
+    let event=field(grant,"event")
+    reserved_event(profile,item,event,false)?
+    let claimed=try {
+        let d=std.os.DirFd.open_dir(dir)?
+        defer std.os.DirFd.close_quiet(move d)
+        Option.Some(receipt_read(d,receipt_claim(item,event))?)
+    } catch { std.os.Errno { code } if code==std.os.ENOENT=>.None,_=>? }
+    if claimed is .Some(text) && text=="standing_run_approval\n" { fail DecisionError { message:"this owner event was reserved for standing runs; delegation needs its own grant" } }
+    parsed(update_json(grant,["bot_id",q(field(grant,"bot_id").lower()),"text_sha256",q(field(grant,"text_sha256").lower())]))
+}
+fn delegate_message(task:std.json.Value,b:std.json.Value,sel:str,question:std.json.Value) -> str {
+    let values=Vec.new<str>()
+    for k in ["profile","item","repo","worktree","task_sha256","spec_sha256"] { add_pair(mut values,k,val(b,k).encode()) }
+    for k in ["id","role"] { add_pair(mut values,if k=="id" { "task" } else { "role" },val(task,k).encode()) }
+    add_pair(mut values,"selector",q(sel))
+    add_pair(mut values,"question",question.encode())
+    "approve-delegated ${ascii_wire(canonical_json(parsed(object(values))))}"
+}
+fn delegated_scope(task:std.json.Value,rules:std.json.Value,role:str,sel:str,tags:Vec<str>) fails { DecisionError } {
+    let restricted=Vec.new<str>()
+    for tag in strings(val(rules,"high_risk_tags")) {
+        if tag!="auth" && tag!="authz" && tag!="security" { restricted.push(tag.clone()) }
+    }
+    restricted.sort()
+    let blocked=Vec.new<str>()
+    for tag in restricted { if strings(val(task,"tags")).contains(tag) { blocked.push(tag.clone()) } }
+    if !blocked.is_empty() { fail DecisionError { message:"risk tags reserved for the owner: ${std.text.join(blocked,", ")}" } }
+    let models=val(rules,"models")
+    let family=field(val(models,decision_served(sel,rules)?),"family")
+    if role=="review" || role=="verify" {
+        let writer=field(task,"writer_model")
+        let key=gate_model(writer,models,"")
+        let m=val(models,key)
+        let base=writer.split(":")[0].clone()
+        if key=="" || (base!=key && base!=field(m,"native") && base!=field(m,"devin")) ||
+            (writer.contains(":") && !ordinary_effort(writer)) || field(m,"family")==family {
+            fail DecisionError { message:"$role requires a known writer of another model family" }
+        }
+    }
+    for tag in restricted { if tags.contains(tag) { blocked.push(tag.clone()) } }
+    if !blocked.is_empty() { fail DecisionError { message:"audited risk tags reserved for the owner: ${std.text.join(blocked,", ")}" } }
+}
+fn delegate_route(task:std.json.Value,b:std.json.Value,sel:str,rules:std.json.Value,audit:DecisionAudit) needs { Codec } fails { Problem,DecisionError } {
+    let role=field(task,"role")
+    let roles:Vec<str>=["plan","implement","review","verify"]
+    if !roles.contains(role) { fail DecisionError { message:"role does not permit delegated approval" } }
+    if field(task,"id").trim()=="" { fail DecisionError { message:"delegated approval requires a task ID" } }
+    if exact_lane(role,sel) || exact_task(task,b) { fail DecisionError { message:"exact override requires the owner" } }
+    if decision_review(task,sel,rules)? { fail DecisionError { message:"owner review lane requires the owner" } }
+    if repair_count(task)?>3 { fail DecisionError { message:"extra repair rounds require the owner" } }
+    if !audit.escalated || field(audit.latest,"escalate_to")!="owner" { fail DecisionError { message:"only an escalated route permits delegated approval" } }
+    let flags=union_keys(audit.flags,strings(val(audit.latest,"risk_flags")))
+    let tags=strings(val(task,"tags"))
+    if task.get_view("tags").is_some() && (!val(task,"tags").is_array() || tags.len()!=val(task,"tags").len()) { fail Problem { message:"tags must be an array of strings" } }
+    let allowed:Vec<str>=["high_risk","context_over_pool_limit","deviates_from_table","low_confidence","sent_back_twice"]
+    let reasons=strings(val(audit.latest,"escalation_reasons"))
+    let ok=reasons.contains("high_risk") && reasons.len()==val(audit.latest,"escalation_reasons").len()
+    for reason in reasons { if !allowed.contains(reason) { ok=false } }
+    let high=flags.contains("high_risk") || route_truth(val(task,"high_risk")) || intersects(tags,strings(val(rules,"high_risk_tags")))
+    if !high || !ok || intersects(union_keys(flags,tags),["prod","waive_review","new_permission"]) {
+        fail DecisionError { message:"delegated approval requires high_risk as the only owner flag" }
+    }
+    if field(audit.latest,"role")!=role || field(audit.latest,"selector")!=sel {
+        fail DecisionError { message:"delegated approval must use the audited selector and role" }
+    }
+    if audit.unreadable_tags { fail DecisionError { message:"could not verify audited risk tags" } }
+    delegated_scope(task,rules,role,sel,audit.tags)?
+}
+fn delegate_question(item:i64,ref:str,bot:str) -> i64 needs { std.sys.Env,std.sys.Process,std.sys.Random,Codec } fails { DecisionError } {
+    let rows=decision_events(item,"",true)?
+    let latest=""
+    let asked:i64=0
+    for row in rows {
+        let actor=val(row,"actor")
+        let kind=field(actor,"kind")
+        if asked>0 && kind=="owner" { fail DecisionError { message:"owner acted after the question" } }
+        if asked>0 && kind!="bot" && kind!="orca" { fail DecisionError { message:"unclear actor after the question" } }
+        let ask=val(val(row,"data"),"ask")
+        if ask.is_null() { continue }
+        let questions=val(ask,"questions")
+        if field(row,"kind")!="commented" || !ask.is_object() || !questions.is_array() { fail DecisionError { message:"unclear Orca ask" } }
+        if questions.len()==0 { continue }
+        for i in 0..questions.len() {
+            let v=elem(questions,i)
+            let prompt=if v.is_object() { field(v,"prompt") } else if v.is_str() { text(v) } else { "" }
+            if !matches("(?![\\x{115f}\\x{1160}\\x{3164}\\x{ffa0}])[\\p{L}\\p{N}]",prompt) { fail DecisionError { message:"unclear Orca ask" } }
+        }
+        latest=field(row,"id")
+        if latest==ref {
+            let raw=field(actor,"botId")
+            let id=run_uuid(raw,true)
+            if kind!="bot" || id=="" || id==bot || !matches("^(?:urn:)?(?:uuid:)?\\{?[A-Fa-f0-9-]+\\}?\\z",raw) {
+                fail DecisionError { message:"delegated approval requires a question from another bot" }
+            }
+            asked=val(row,"at").as_i64() ?? 0
+        }
+    }
+    if asked==0 || latest!=ref { fail DecisionError { message:"question must be the newest ask on the dispatched item" } }
+    asked
+}
+fn delegate_evidence(grant:std.json.Value,item:i64,approval:str,question:str,expected:str) -> Vec<str> needs { std.sys.Env,std.sys.Process,std.sys.Random,Codec } fails { DecisionError } {
+    if !matches("^e[0-9]+\\z",approval) || !matches("^e[0-9]+\\z",question) {
+        fail DecisionError { message:"delegated approval requires --owner-ref and --question-ref event IDs" }
+    }
+    let origin=std.json.Value.Null
+    let reply=std.json.Value.Null
+    for row in decision_events(val(grant,"item").as_i64() ?? 0,"",true)? {
+        if field(row,"id")==field(grant,"event") { origin=row.clone() }
+        if field(row,"id")==approval { reply=row.clone() }
+    }
+    if field(origin,"kind")!="commented" || field(val(origin,"actor"),"kind")!="owner" {
+        fail DecisionError { message:"delegation grant is not an owner comment on the configured item" }
+    }
+    let text=field(val(origin,"data"),"text")
+    if text.trim()=="" || receipt_digest(text)!=field(grant,"text_sha256") { fail DecisionError { message:"delegation grant text does not match" } }
+    let bot=field(grant,"bot_id")
+    let actor=val(reply,"actor")
+    if field(reply,"kind")!="commented" || field(actor,"kind")!="bot" || field(actor,"botId").lower()!=bot {
+        fail DecisionError { message:"approval must be a comment by the delegate bot on the grant item" }
+    }
+    if field(val(reply,"data"),"text").trim()!=expected { fail DecisionError { message:"delegate comment does not match the route binding" } }
+    let asked=delegate_question(item,question,bot)?
+    let at=val(reply,"at").as_i64() ?? 0
+    let wait=val(grant,"wait_minutes").as_i64() ?? 0
+    if at-asked<wait*60000 { fail DecisionError { message:"delegate must wait $wait minutes after the question" } }
+    ["delegated_approval",grant.encode(),"question_ref",q(question),"approval_ref",q(approval),"question_at","$asked","approval_at","$at"]
+}

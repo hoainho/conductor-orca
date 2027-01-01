@@ -14,12 +14,13 @@ ROOT = HERE.parent
 sys.path.insert(0,str(HERE))
 from build import BASE, SHA256
 
-COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","conductor-install","context-pack")
+COMMANDS = ("report-check","policy-check","new-profile","alias-guard","install-pre-push","quota-alert","pick","ledger-append","reserve-override","jev-ask","ledger-span","observer-scan","session-report","observer-check","install-claude-hooks","report-glue","model-route","observer-run","conductor-install","quota-gate","route-decision","context-pack")
 
 
 def prepare(work):
     src = work / "src"
     shutil.copytree(HERE / "standalone",src,dirs_exist_ok=True)
+    shutil.copyfile(HERE/"receipts/receipt_storage.blood",src/"receipt_storage.blood")
     for file in ("scope.blood","findings.blood","local.blood"):
         # Exports are FFI roots, not normal Blood-callable functions.
         lines = (HERE / "src" / file).read_text().splitlines(keepends=True)

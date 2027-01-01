@@ -55,6 +55,37 @@ fn parse_cli(name: str, args: Vec<str>, fields: Vec<str>, flags: Vec<str>, value
                 c.stop = .Some(Reply { code: 0, out: help.clone() })
                 return c
             }
+            if name=="route-decision record" {
+                if key=="--item" {
+                    let n=try { std.num.parse_i64(arg.trim())? } catch {
+                        std.Malformed { .. } | std.Overflow { .. }=>{
+                            c.stop=.Some(diagnostic(name,usage,"argument $key: invalid int value: ${repr(arg)}"))
+                            return c
+                        }
+                    }
+                    arg="$n"
+                }
+                if key=="--approver" && arg!="owner" && arg!="delegate" && arg!="nho" {
+                    c.stop=.Some(diagnostic(name,usage,"argument $key: invalid choice: ${repr(arg)} (choose from 'nho', 'owner', 'delegate')"))
+                    return c
+                }
+            }
+            if name=="quota-gate" {
+                if key=="--credential-id" || key=="--running-credential" || key=="--context-tokens" {
+                    let n=try { std.num.parse_i64(arg.trim())? } catch {
+                        std.Malformed { .. } | std.Overflow { .. }=>{
+                            c.stop=.Some(diagnostic(name,usage,"argument $key: invalid int value: ${repr(arg)}"))
+                            return c
+                        }
+                    }
+                    arg="$n"
+                }
+                let previous=if key=="--rate-limited" { "--weekly-exhausted" } else if key=="--weekly-exhausted" { "--rate-limited" } else { "" }
+                if previous!="" && c.opts.contains(previous) {
+                    c.stop=.Some(diagnostic(name,usage,"argument $key: not allowed with argument $previous"))
+                    return c
+                }
+            }
             if name=="observer-run" {
                 let tokens:Vec<str> = ["--bot","--task","--item","--role","--dispatch","--account","--retry-of"]
                 if tokens.contains(key) && !owner_token(arg) {

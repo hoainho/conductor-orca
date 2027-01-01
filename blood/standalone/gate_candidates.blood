@@ -57,7 +57,7 @@ fn gate_request(c:Cli,rules:std.json.Value) -> GateRequest fails { Problem } {
     let head=current.split(",")[0].clone()
     let level=if head.contains(":") { after(head,locate(head,":")+1) } else { "" }
     if level=="" { level=field(rules,"default_level"); if level=="" { level="high" } }
-    let tokens=val(parsed(object(["n",if opt(c,"--context-tokens")=="" { "0" } else { opt(c,"--context-tokens") }])),"n").as_i64() ?? 0
+    let tokens=parsed(opt(c,"--context-tokens")).as_i64() ?? 0
     let choices=Vec.new<GChoice>()
     for sel in model_chain(key,rules,level,tokens) {
         let devin=provider(sel)=="devin"

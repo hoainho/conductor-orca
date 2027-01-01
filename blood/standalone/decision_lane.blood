@@ -1,0 +1,139 @@
+namespace conductor
+
+fn exact_model(sel:str) -> bool {
+    let model=model_part(sel).lower()
+    model=="gpt-6.3-astra" || model=="gpt-6-3-astra"
+}
+fn ordinary_effort(sel:str) -> bool {
+    let allowed:Vec<str>=["off","minimal","low","medium","high","xhigh","max"]
+    sel.contains(":") && allowed.contains(after(sel,locate(sel,":")+1))
+}
+fn exact_task(task:std.json.Value,b:std.json.Value) -> bool {
+    field(task,"id")=="pf-formula-creatures-p22" && field(b,"profile")=="pixelforge" && num(val(b,"item"))==297.0
+}
+fn exact_lane(role:str,sel:str) -> bool {
+    exact_model(sel) && !((role=="plan" || role=="review" || role=="security") && ordinary_effort(sel))
+}
+fn decision_served(sel:str,rules:std.json.Value) -> str fails { DecisionError } {
+    let key=gate_model(sel,val(rules,"models"),"")
+    let model=val(val(rules,"models"),key)
+    let base=sel.split(":")[0].clone()
+    if key=="" || (base!=field(model,"native") && base!=field(model,"devin")) {
+        fail DecisionError { message:"selector is not served by the routing table" }
+    }
+    key
+}
+fn decision_exact(task:std.json.Value,b:std.json.Value,sel:str,event:str) -> str fails { DecisionError,Problem } {
+    let role=field(task,"role")
+    let target="openai-codex/gpt-6.3-astra:xhigh"
+    if !exact_lane(role,sel) || (role=="implement" && sel=="openai-codex/gpt-6.3-astra:high") {
+        if exact_task(task,b) { fail DecisionError { message:"this task requires an exact owner receipt for $target" } }
+        return ""
+    }
+    if sel!=target || (task.get_view("level").is_some() && field(task,"level")!="xhigh") {
+        fail DecisionError { message:"exact override requires the provider, model and effort $target" }
+    }
+    let payload=parsed(update_json(b,["task",val(task,"id").encode(),"role",val(task,"role").encode(),"selector",q(sel)]))
+    let repo="id:fc043228-cefc-47c3-86de-3db824d632d2"
+    let check=parsed(object(["profile",q("pixelforge"),"item","297","repo",q(repo),"task",q("pf-formula-creatures-p22"),"role",q("implement")]))
+    for k in keys(check) { if val(check,k)!=val(payload,k) { fail DecisionError { message:"exact override mismatch: $k" } } }
+    let wt=field(b,"worktree")
+    let path=if wt.starts_with("$repo::") { after(wt,repo.len()+2) } else { "" }
+    if !path.ends_with("/formula-creatures") || path.split("/").contains("..") || std.path.normalize(path)!=path {
+        fail DecisionError { message:"exact override requires the stable existing formula-creatures worktree ID" }
+    }
+    if event=="e6532" || event=="e6571" { fail DecisionError { message:"$event approves a gate change, not a worker launch; get a fresh owner event" } }
+    if repair_count(task)?>=2 { fail DecisionError { message:"exact override cannot replace the mandatory Opus repair route" } }
+    if (task.get_view("native_pool_available").is_some() && !yes(val(task,"native_pool_available"))) || strings(val(task,"tags")).contains("waive_review") {
+        fail DecisionError { message:"exact override requires the native lane and cannot waive writer independence" }
+    }
+    "approve-exact-dispatch ${ascii_wire(canonical_json(payload))}"
+}
+fn decision_review(task:std.json.Value,sel:str,rules:std.json.Value) -> bool needs { Codec } fails { DecisionError } {
+    if field(task,"role")!="review" || !sel.starts_with("openai-codex/gpt-6.3-astra:") || !ordinary_effort(sel) { return false }
+    if strings(val(task,"tags")).contains("waive_review") && route_family(field(task,"writer_model"),val(rules,"models"))=="gpt" { return false }
+    if field(task,"id").trim()=="" { fail DecisionError { message:"owner-pinned Astra review requires a task ID" } }
+    true
+}
+fn decision_implement(task:std.json.Value,sel:str,wt:str,rules:std.json.Value) fails { DecisionError,Problem } {
+    if field(task,"id").trim()=="" { fail DecisionError { message:"owner-pinned Astra implement requires a task ID" } }
+    if repair_count(task)?>=2 { fail DecisionError { message:"owner-pinned Astra implement cannot replace the mandatory Opus repair route" } }
+    if strings(val(task,"tags")).contains("waive_review") { fail DecisionError { message:"owner-pinned Astra implement cannot waive review independence" } }
+    if !yes(val(task,"native_pool_available")) { fail DecisionError { message:"owner-pinned Astra implement requires an available native pool" } }
+    if task_count(task,"context_tokens")?>route_limit(sel,rules) { fail DecisionError { message:"owner-pinned Astra implement exceeds the native pool context limit" } }
+    if wt=="new-child" || wt=="new-top-level" { fail DecisionError { message:"owner-pinned Astra implement requires an existing local worktree, not $wt" } }
+}
+fn confirm_implementation(profile:std.json.Value,item:i64,event:str,wt:str) needs { std.sys.Process,std.sys.Env,std.sys.Fs } fails { DecisionError } {
+    if item==487 && event=="e14954" { fail DecisionError { message:"e14954 approves the Astra implement gate, not a worker launch; get a fresh owner event" } }
+    let rule=val(profile,"standing_review_approval")
+    if (val(rule,"item").as_i64() ?? 0)==item && field(rule,"event")==event {
+        fail DecisionError { message:"this owner event is the profile's standing_review_approval; a receipt needs its own comment" }
+    }
+    let missing="owner-pinned Astra implement requires an existing local worktree confirmed by Orca"
+    let reply=decision_call(["worktree","show","--worktree",wt.clone(),"--environment","local","--json"],missing)?
+    let r=val(reply,"result")
+    if yes(val(reply,"ok")) && r.get_view("worktree").is_none() { fail DecisionError { message:missing.clone() } }
+    let work=val(r,"worktree")
+    let id=after(wt,3)
+    let repo=id.split("::")[0].clone()
+    let path=after(id,repo.len()+2)
+    if !yes(val(reply,"ok")) || field(work,"id")!=id || field(work,"repoId")!=repo || field(work,"path")!=path ||
+        field(work,"hostId")!="local" || !kind_of(path,.Dir) {
+        fail DecisionError { message:"owner-pinned Astra implement requires an existing local worktree matching the receipt" }
+    }
+}
+fn decision_repair_name(b:std.json.Value,lineage:str,n:i64) -> str {
+    receipt_digest(ascii_state(parsed(array([val(b,"profile").encode(),val(b,"item").encode(),q(lineage),"$n"]))))
+}
+fn legacy_predecessor(b:std.json.Value,id:str,lineage:str,n:i64,ts:i64) -> bool needs { std.sys.Fs,std.sys.Env,Codec } fails { std.sys.IoError } {
+    let file=setting("ORCA_LEDGER","${home_dir()}/.conductor/orca-ledger.jsonl")
+    let fd=try { std.sys.Fs.open(file,.Read)? } catch { std.sys.IoError { kind:.NotFound,.. }=>return false,_=>? }
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.lock(fd,.Shared)?
+    let bytes=std.bytes.Bytes.new()
+    while std.sys.Fs.read_some(fd,mut bytes)?>0 {}
+    let found=false
+    for line in std.text.from_utf8_lossy(bytes).split("\n") {
+        let row=parsed(line)
+        if !valid_ledger_row(row) || marker(row)!="dispatch" || field(row,"company")!=field(b,"profile") ||
+            field(row,"role")!="implement" || literal(val(row,"item"))!=literal(val(b,"item")) || (val(row,"repair_round").as_i64() ?? 0)!=n { continue }
+        let key=""
+        for part in ["lineage","quota_task","task","dispatch"] { if field(row,part)!="" { key=field(row,part);break } }
+        if key!=lineage { continue }
+        let stamp=try { std.time.parse_rfc3339(field(row,"ts"))? } catch { std.Malformed { .. }=>continue }
+        if stamp.ns<ts { continue }
+        if field(row,"quota_task")!=id { return false }
+        found=true
+    }
+    found
+}
+fn decision_repair(root:str,b:std.json.Value,task:std.json.Value,sel:str,rules:std.json.Value,text:str,at:std.json.Value) -> std.json.Value needs { Codec,std.sys.Fs,std.sys.Env,std.os.Libc } fails { std.sys.IoError,std.os.Errno,Problem,DecisionError } {
+    let n=repair_count(task)?
+    if n<=3 { return b.clone() }
+    if !matches("^Duy(?:ệ|ê\\x{0323}|ẹ\\x{0302}|e\\x{0302}\\x{0323}|e\\x{0323}\\x{0302})t th(?:ê|e\\x{0302})m m(?:ộ|ô\\x{0323}|ọ\\x{0302}|o\\x{0302}\\x{0323}|o\\x{0323}\\x{0302})t v(?:ò|o\\x{0300})ng\\z",text.trim()) {
+        fail DecisionError { message:"owner must choose the exact Needs-you option \"Duyệt thêm một vòng\"" }
+    }
+    let id=field(task,"id")
+    let lineage=route_lineage(task)?
+    if id.trim()=="" || lineage=="" { fail DecisionError { message:"repair approval requires a stable task ID and lineage" } }
+    if decision_served(sel,rules)?!=table_route(task,rules)?.key { fail DecisionError { message:"repair approval cannot replace the mandatory Opus model" } }
+    if task_count(task,"context_tokens")?>route_limit(sel,rules) { fail DecisionError { message:"mandatory Opus route cannot fit the requested context" } }
+    if type_name(at)!="int" || num(at)<=0.0 { fail DecisionError { message:"could not verify the owner event timestamp" } }
+    let missing="approve only the next unclaimed repair round after a claimed predecessor"
+    let dir=try { std.os.DirFd.open_dir("$root/repair-rounds")? } catch {
+        std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:missing.clone() },_=>?
+    }
+    defer std.os.DirFd.close_quiet(move dir)
+    let used=try { let _=dir.fstatat(decision_repair_name(b,lineage,n),std.os.AT_SYMLINK_NOFOLLOW)?;true }
+        catch { std.os.Errno { code } if code==std.os.ENOENT=>false,_=>? }
+    if used { fail DecisionError { message:"repair round $n already claimed; approve only the next unclaimed repair round" } }
+    let previous=try { private_record(dir,decision_repair_name(b,lineage,n-1))? }
+        catch { std.os.Errno { code } if code==std.os.ENOENT=>fail DecisionError { message:missing.clone() },_=>? }
+    let stamp=previous.mtime
+    if previous.text=="dispatch preflight v2\n" { fail DecisionError { message:"the previous repair round is still in preflight" } }
+    let ok=if n==4 && (previous.text=="" || previous.text=="dispatch reservation v1\n") { legacy_predecessor(b,id,lineage,n-1,stamp)? }
+        else { canonical_json(parse_json(previous.text)?)==object(["task",q(id)]) }
+    if !ok { fail DecisionError { message:"the previous repair round must be verified on the same task and lineage" } }
+    if (at.as_i64() ?? 0)<=stamp/1000000 { fail DecisionError { message:"owner event must be newer than the previous repair round claim" } }
+    parsed(update_json(b,["task",q(id),"lineage",q(lineage),"repair_round","$n","owner_event_at",at.encode(),"previous_claim_mtime_ns","$stamp"]))
+}

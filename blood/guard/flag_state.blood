@@ -14,27 +14,6 @@ fn state_read(dir:std.os.DirFd,name:str) -> std.json.Value needs { std.os.Libc }
     let raw=try { data.to_str()? } catch { std.Malformed { .. }=>return .Null }
     parsed(raw)
 }
-fn escaped_unit(code:u32) -> str {
-    let out="\\u"
-    for shift in [12u32,8u32,4u32,0u32] {
-        let i=((code>>shift)&15).to_u64()
-        out.push(piece("0123456789abcdef",i,i+1))
-    }
-    out
-}
-fn ascii_state(data:std.json.Value) -> str {
-    let out=""
-    for c in json_line(data).chars() {
-        let n:u32=c
-        if n<127 { std.text.push_char(mut out,std.text.Char(n)) }
-        else if n<65536 { out.push(escaped_unit(n)) }
-        else {
-            out.push(escaped_unit(55296+(n-65536)/1024))
-            out.push(escaped_unit(56320+(n-65536)%1024))
-        }
-    }
-    out
-}
 fn state_replace(dir:std.os.DirFd,name:str,data:std.json.Value) needs { std.os.Libc,std.sys.Random } fails { std.os.Errno,Problem } {
     try {
         let st=dir.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?

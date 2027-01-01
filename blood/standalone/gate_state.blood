@@ -75,7 +75,7 @@ fn gate_observe(mut g:Gate,today:str) {
             } else if val(old,"consumed").is_number() {
                 set_field(mut row,"consumed",gf(num(val(old,"consumed"))+std.f64.max(0.0,last-a.left)))
             }
-            row=parsed(update_json(row,["label",q(a.label),"last_left",gf(a.left),"reset_at",floating(a.reset),"seen",gf(g.now)]))
+            row=parsed(update_json(row,["label",q(a.label),"last_left",if a.name=="devin" && a.left==0.0 { "0" } else { gf(a.left) },"reset_at",floating(a.reset),"seen",gf(g.now)]))
             if (a.anon && unknown) || val(row,"budget").is_null() { set_field(mut row,"budget",gate_budget(g,row)) }
             set_field(mut g.acct,key,row.encode())
         }

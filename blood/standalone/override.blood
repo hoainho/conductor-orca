@@ -62,7 +62,7 @@ fn owner_check(item: u64, event: str) -> str needs { std.sys.Process,std.sys.Env
         if cursor == "" || !asked.insert(cursor.clone()) { return missing.clone() }
     }
 }
-fn override_problem(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
+fn override_validation(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
     if !v.is_object() { return "entry is not an object" }
     let expected: Vec<str> = ["pool","roles","floor","expires_at","owner_item","owner_event","while_exhausted"]
     for k in expected {
@@ -86,7 +86,12 @@ fn override_problem(v: std.json.Value,rules: std.json.Value,now: f64) -> str nee
     let id = field(v,"owner_event")
     if !matches("^[A-Za-z0-9_-]+\\z",id) { return "owner_event must be an item event ID" }
     if expiry.ns.to_f64()/1000000000.0 <= now { return "expires_at is already past" }
-    owner_check(item,id)
+    ""
+}
+fn override_problem(v: std.json.Value,rules: std.json.Value,now: f64) -> str needs { std.sys.Env,std.sys.Process,Codec } {
+    let error=override_validation(v,rules,now)
+    if error!="" { return error }
+    owner_check(val(v,"owner_item").as_u64() ?? 0,field(v,"owner_event"))
 }
 fn indent_one(raw: str) -> str {
     try { std.json.format_pretty_with(raw,std.json.PrettyOptions { indent:1,escape_non_ascii:false })? }

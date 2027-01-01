@@ -44,7 +44,32 @@ def run(kit):
                 rows[variant+'-'+label]=observations
                 if label in ('valid','owner','review'):
                     assert row==[2,'',"model-route: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"],row
-            assert list(home.iterdir())==[log.parent] and log.read_text()=='deliberately invalid fixture history'
+            if (kit/"native-bin/route-decision").read_bytes()==(kit/"native-bin/model-route").read_bytes():
+                (home/"profiles").mkdir()
+                policy=dict(status="active",company="personal",repos=[dict(orca_repo="id:repo")])
+                (home/"profiles/personal.json").write_text(json.dumps(policy))
+                (home/"task").write_text(json.dumps(dict(id="T",role="implement")))
+                (home/"spec").write_text("synthetic")
+                env.update(ORCA=str(home/"absent"))
+                args=["record","--task","task","--spec-file","spec","--profile","personal","--repo","id:repo",
+                      "--worktree","new-child","--selector","anthropic/claude-sonnet-5-6:high","--approver","owner",
+                      "--reason","fixture","--item","7","--owner-ref","e7"]
+                for case,extra in [("valid",[]),("dry",["--dry-run"]),("bad",["--item","0"]),("scope",["--repo","id:other"]),
+                                   ("malformed",["--item","x"]),("delegate",["--approver","delegate"]),("help",["--help"])]:
+                    observations={}
+                    for side,name in [("v9","bin"),("release","bin"),("release","native-bin")]:
+                        binary=root/side/name/"route-decision"
+                        assert binary.read_bytes()==((ROOT if side=="v9" else kit)/name/"route-decision").read_bytes()
+                        p=subprocess.run(["/usr/bin/sandbox-exec","-p",base if side=="v9" else strict,binary,*args,*extra],
+                                         env=env,cwd=home,capture_output=True,timeout=10)
+                        observations[side+"-"+name]=[p.returncode,p.stdout.decode(),p.stderr.decode().replace(str(uid),"<uid-home>")]
+                    rows[variant+"-decision-"+case]=observations
+                    if case in ("valid","dry"):
+                        assert observations["v9-bin"]==[2,"","route-decision: [Errno 1] Operation not permitted: '<uid-home>/.conductor/route-decisions.jsonl'\n"]
+                assert set(home.iterdir())=={log.parent,home/"profiles",home/"task",home/"spec"}
+            else:
+                assert list(home.iterdir())==[log.parent]
+            assert list(log.parent.iterdir())==[log] and log.read_text()=='deliberately invalid fixture history'
         print(json.dumps(rows,indent=2))
         assert all(len(set(map(tuple,d.values())))==1 for d in rows.values()),[k for k,d in rows.items() if len(set(map(tuple,d.values())))>1]
 if __name__=='__main__':run(Path(sys.argv[1]))
