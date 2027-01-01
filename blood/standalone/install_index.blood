@@ -286,7 +286,14 @@ fn index_install(site:Installation,dry:bool,require:bool,query:str) -> str needs
         defer std.os.DirFd.close_quiet(move m)
         work=index_discover(m,site.target)?
         known=sweep_present(m,".blood-index")?
-        upgrade_check(known || !sweep_present(m,".blood-sources")?,source_warning())?
+        if !known {
+            // A completed native installation always had an index. Losing
+            // both the receipt and index is not an empty first installation.
+            upgrade_check(!sweep_present(m,".blood-sources")?,source_warning())?
+            if sweep_present(m,"manifest.json")? && sweep_present(m,"bin")? {
+                upgrade_check(!upgrade_bin(m)?,source_warning())?
+            }
+        }
         if known {
             let dir=sweep_private_dir(m,".blood-index")?
             defer std.os.DirFd.close_quiet(move dir)

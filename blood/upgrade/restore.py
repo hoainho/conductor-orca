@@ -6,6 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from run import Trial, row, digest, snapshot, HERE
 from outage import until
 from controls import proof
+from retrieval import raw
 
 @contextmanager
 def cold_instance(pg, kit):
@@ -118,14 +119,29 @@ def exercise(kit,pg,baseline):
         def blocked(name):
             before=snapshot(p)
             result={}
-            for tag,op,args,code in [('status','plan',['--status'],2),('verify','verify',[],1),
+            def backend():
+                ws=hashlib.sha256(os.fsencode(p)).hexdigest()
+                ids=sorted((x['document_id'],x['source_path'],x['snippet']) for x in raw(t,ws,'information'))
+                assert len(ids)==counts[0]
+                return hashlib.sha256(json.dumps(ids).encode()).hexdigest()
+            identity=backend()
+            checks=[] if baseline else [('plan','plan',[],2)]
+            for tag,op,args,code in checks+[('status','plan',['--status'],2),('verify','verify',[],1),
                     ('install','install',[],2),('upgrade','install',up,2)]:
                 expected=0 if baseline else code
                 out=act(op,*args,code=expected,readonly=op=="plan")
                 result[tag]=[expected,out['verdict'],out.get('memory',{}).get('eligible')]
                 if not baseline:assert 'restore' in json.dumps(out).lower(),tag
-                assert snapshot(p)==before
-            assert proof(t,n,p,pg)==counts
+                if name.startswith('missing_history'):
+                    message=json.dumps(out).lower()
+                    assert 'matching private backup' in message and 'do not reset or reinstall' in message
+                    assert 'rerun install' not in message and 'run install with' not in message
+                assert snapshot(p)==before and backend()==identity and proof(t,n,p,pg)==counts
+            if name.startswith('missing_history'):
+                refused=refresh_code(t,kit,p)
+                assert refused.returncode==3 and b'Incomplete restore' in refused.stderr
+                assert snapshot(p)==before and backend()==identity and proof(t,n,p,pg)==counts
+                result.update(worker=3,backend_digest=identity,files_preserved=True,action='matching private backup')
             data[name]=result
         blocked('omitted')
         if not baseline:
@@ -157,6 +173,13 @@ def exercise(kit,pg,baseline):
             file.rename(keep)
             blocked(name)
             keep.rename(file)
+        missing=[events,receipt,mark/'.blood-index']
+        for f in missing:f.rename(t.tmp/f.name)
+        blocked('missing_history_and_index')
+        doc.rename(t.tmp/doc.name)
+        blocked('missing_history_no_sources')
+        (t.tmp/doc.name).rename(doc)
+        for f in missing:(t.tmp/f.name).rename(f)
         before=snapshot(p)
         assert act('plan','--status',offline=True,code=3)['verdict']=='missing_prerequisite'
         assert act('verify',offline=True,code=1)['verdict']=='fail'

@@ -55,7 +55,7 @@ For a main or v9 installation set OLD to the **original clean checkout at the re
 
 Already pulled in place? Stop writers. Exit 2 prevents a switch with no genuine old executable. Preserve the complete modified checkout and user edits offline. Arrange a clean clone of the exact recorded revision at the now-vacant original path, retaining original policy and OMP inputs. Never force a checkout, overwrite a working tree or delete state. Run historical verify, then use a **separate** Blood package as above.
 
-For adding memory to an intact compatible Blood installation, or resuming derived indexing, use `"$I" plan --target "$P"` followed by `"$I" install --target "$P"`. Saved inputs and the dedicated port are reused. Never use this as a substitute for recovering a mixed legacy switch.
+For adding records to an intact compatible Blood installation, or resuming derived indexing, use `"$I" plan --target "$P"` followed by `"$I" install --target "$P"`. Saved inputs and the dedicated port are reused. Never use this as a substitute for recovering a mixed legacy switch.
 
 ## Health, retry and rollback
 
@@ -142,7 +142,7 @@ restore_tree profile "$PROFILE"
 
 5. Stop at any difference. Restore the toolkits and external inputs separately. Check identity, paths, versions, local-only settings and permissions before starting the restored PostgreSQL, matching provider and dedicated NanoBrain with embedding workers. With writers still paused, run the status and verify commands above and compare records and counts to the trusted snapshot. Rehearse a new synthetic append only on an isolated synthetic copy. Preserve and reconcile later writes separately with the owner before authorizing any cutover or resuming writers. No automatic database restore is performed.
 
-An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
+An incomplete restore can omit historical events even when other documents remain searchable. The private `.blood-sources` receipt records the project and confirmed logical source identities, paired with an index witness. A conflict stops installation and refresh. A native installation with missing index and receipt also stops. Treat it as an incomplete restore. Use the separate upgrade procedure for a genuine main or v9 installation. Preserve all copies and use the matching manifest. Never delete a receipt to force a retry. For older indexes Conductor also compares active checkpoint IDs with current sources. With no surviving prior evidence, or if all components are restored together to an older point, the application cannot prove completeness. A matching independent backup and comparison against later records remain essential.
 
 ## Scope
 
