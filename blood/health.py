@@ -13,7 +13,7 @@ import run as fixture
 HEALTH = "8a09b0b7dd936f0db18eaed49a3811cc3d7f5b2f"
 
 
-def exercise(folder, health, home):
+def exercise(folder, health, home, native=False):
     home.mkdir()
     env = fixture.setup(home)
     ledger = home / "ledger.jsonl"
@@ -23,7 +23,8 @@ def exercise(folder, health, home):
                   dispatch_status="completed", completed_at="2026-11-23T12:01:00Z")
 
     def call(command, *args):
-        r = subprocess.run([sys.executable, "-I", "-B", command, *args], cwd=home, env=env,
+        argv = [command, *args] if command.parent.name == "native-bin" else [sys.executable, "-I", "-B", command, *args]
+        r = subprocess.run(argv, cwd=home, env=env,
                            capture_output=True, stdin=subprocess.DEVNULL, timeout=10, check=True)
         assert not r.stderr, r.stderr
         return r.stdout
@@ -32,7 +33,7 @@ def exercise(folder, health, home):
         row = dict(sample, run_id=f"aaaaaaaa-bbbb-4ccc-8ddd-{i:012d}")
         row.update(kwargs)
         fixture.write(home / "event.json", row)
-        return call(folder / "bin/ledger-append", "event.json")
+        return call(folder / ("native-bin" if native else "bin") / "ledger-append", "event.json")
 
     args = ["--no-gh", "--now", "2026-11-24T00:00:00Z", "--since", "7d"]
     tool = health / "bin/scorecard"
@@ -75,7 +76,8 @@ def main():
                 tree.extractall(health, filter="data")
         reference = exercise(ROOT, health, base / "v9")
         candidate = exercise(Path(sys.argv[1]).resolve(), health, base / "candidate")
-        assert candidate == reference
+        direct = exercise(Path(sys.argv[1]).resolve(), health, base / "native", native=True)
+        assert direct == candidate == reference
         for stage, observation in zip(("missing", "launch", "accepted", "send_back replacement", "mixed"), reference):
             profile = json.loads(observation[3])["profiles"]["personal"]
             data = profile["current"]

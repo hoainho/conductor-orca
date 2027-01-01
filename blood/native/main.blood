@@ -1,0 +1,65 @@
+namespace conductor
+
+// The executable owns the command lifecycle. The same Blood functions
+// are callable via the v9-compatible Python module and script surfaces.
+extern service Runtime {
+    fn command() -> i32 = "conductor_command"
+    fn open(module: [u8], adapter: [u8]) -> u64 = "conductor_open"
+    fn close(ctx: u64, status: i32) = "conductor_close"
+}
+
+fn adapter(module: str, name: str) -> u64 needs { Runtime } {
+    Runtime.open(std.bytes.of_str(module), std.bytes.of_str(name))
+}
+
+pub fn main() {
+    provide { Runtime, Host } {
+        let mode = Runtime.command()
+        let ctx = match mode {
+            1 => adapter("report","_Report"),
+            4 => adapter("picker","_CLI"),
+            5 => adapter("policy","_CLI"),
+            6 => adapter("profiles","_CLI"),
+            7 => adapter("alias","_CLI"),
+            10 => adapter("cli_quota","_Gate"),
+            11 => adapter("cli_quota","_Quota"),
+            12 => adapter("cli_quota","_Route"),
+            13 => adapter("ledger","_Ledger"),
+            14 => adapter("jev","main"),
+            15 => adapter("glue","main"),
+            16 => adapter("pack","main"),
+            17 => adapter("ledger_span","main"),
+            18 => adapter("observer","run_main"),
+            19 => adapter("observer","check_main"),
+            20 => adapter("observer","scan_main"),
+            21 => adapter("dispatch","main"),
+            23 => adapter("reserve_override","main"),
+            24 => adapter("install","main"),
+            25 => adapter("disk_gc","main"),
+            26 => adapter("session_report","main"),
+            27 => adapter("alias","install_main"),
+            28 => adapter("hooks.claude-code.install_claude_hooks","main"),
+            29 => adapter("route_decision","main"),
+            _ => 0u64
+        }
+        if ctx == 0 { Runtime.close(ctx,3) }
+        else {
+            let status = if mode >= 14 {
+                arguments(ctx,mode.to_u8())
+                step(ctx,"invoke").to_i32()
+            } else { match mode {
+                1 => report_cli(ctx),
+                4 => pick_cli(ctx),
+                5 => policy_cli(ctx),
+                6 => profile_cli(ctx),
+                7 => alias_cli(ctx),
+                10 => quota_gate_cli(ctx),
+                11 => quota_alert_cli(ctx),
+                12 => model_route_cli(ctx),
+                13 => ledger_cli(ctx),
+                _ => 2i32
+            } }
+            Runtime.close(ctx,status)
+        }
+    }
+}

@@ -65,9 +65,11 @@ def exercise(candidate):
             before = hashlib.sha256(index.read_bytes()).digest()
             runs = [call(sys.executable, "-I", "-B", tree / "bin/report-check", report, spec, *options,
                          check=False) for tree in (ROOT, candidate)]
+            runs.append(call(candidate / "native-bin/report-check", report, spec, *options, check=False))
+            runs.append(call(candidate / "bin/report-check", report, spec, *options, check=False))
             for r in runs:
+                assert (r.stdout, r.stderr) == (runs[0].stdout, runs[0].stderr), (label, runs)
                 assert r.returncode == code, (label, r.returncode, r.stderr, r.stdout)
-            assert runs[0].stdout == runs[1].stdout and runs[0].stderr == runs[1].stderr, (label, runs)
             assert before == hashlib.sha256(index.read_bytes()).digest()
             print(label, code)
             if runs[0].stdout.startswith(b"{"):
@@ -89,7 +91,7 @@ def exercise(candidate):
         (tests / "test_β.py").unlink()
         (tests / "test space.py").write_text("assert 4\nit.only()\n")
         (tests / "test_\npath.py").write_text("assert 6\n# extra\n")
-        # The old assertion is context, hidden by a newly added full-line comment.
+        # A same-file comment adds no live assertion.
         (tests / "test_whole.py").write_text("/* assert XX */\nassert 5\n")
         (tests / "test_new.py").write_text("it.skip()\n")
         (tests / "test_raw.py").write_bytes(b"\0it.skip()")

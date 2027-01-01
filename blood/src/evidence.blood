@@ -3,22 +3,47 @@ namespace conductor
 // Use the host's exact JSON, YAML, regex and error-string codecs. The
 // transaction order and the conditions for producing evidence live here.
 fn ledger_cli(c: u64) -> i32 needs { Host } {
-    if step(c,"recording") != 0 {
+    let recording = step(c,"recording") != 0
+    let _ = tell(c,"parser",if recording { "ledger-append result" } else { "ledger-append" })
+    let _ = tell(c,"description","Validate, stamp and append one Orca ledger line.")
+    if recording {
+        let _ = tell(c,"required","--profile")
+        let _ = tell(c,"required","--dispatch")
+        let _ = step(c,"outcomes")
+        let _ = tell(c,"required","--outcome")
+        let _ = tell(c,"metavar","{review,test,owner}:REF")
+        let _ = tell(c,"help","reference to an existing review, test artifact or owner decision")
+        let _ = tell(c,"required","--evidence")
+        let _ = step(c,"integer")
+        let _ = tell(c,"metavar","LINE")
+        let _ = tell(c,"help","supersede the current result at this 1-based ledger line with new evidence")
+        let _ = tell(c,"argument","--replace")
+    } else {
+        let _ = tell(c,"epilog","Use ledger-append result --help for final dispatch outcomes.")
+        let _ = tell(c,"nargs","?")
+        let _ = tell(c,"default","-")
+        let _ = tell(c,"help","JSON file; default stdin")
+        let _ = tell(c,"argument","record")
+    }
+    let _ = step(c,"parse")
+    if recording {
         if step(c,"valid_evidence") == 0 {
             let _ = tell(c,"refuse","expected a review:, test:, or owner: evidence reference without free text")
-            return 2
-        }
-        if step(c,"valid_line") == 0 {
+        } else if step(c,"valid_line") == 0 {
             let _ = tell(c,"refuse","--replace must name a positive ledger line number")
-            return 2
+        } else {
+            let _ = step(c,"result")
         }
-        let _ = step(c,"result")
     } else {
         if step(c,"stdin") != 0 { let _ = step(c,"read_stdin") }
         else { let _ = step(c,"read_file") }
-        let _ = step(c,"append")
+        if step(c,"error") == 0 { let _ = step(c,"append") }
     }
-    let _ = step(c,"write")
+    if step(c,"error") != 0 {
+        let _ = tell(c,"write","error")
+        return 2
+    }
+    let _ = tell(c,"write","record")
     0
 }
 

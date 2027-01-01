@@ -71,6 +71,63 @@
  
  
  HOOK = """#!/bin/sh
+@@ -256,25 +264,35 @@
+ 
+ 
+ def install_main(argv=None):
+-    import argparse
+-    p = argparse.ArgumentParser(prog="install-pre-push", description="Write a pre-push hook that calls alias-guard.")
+-    p.add_argument("worktree")
+-    p.add_argument("--profile", default="", help="default profile baked into the hook (CONDUCTOR_PROFILE overrides)")
+-    p.add_argument("--force", action="store_true", help="overwrite an existing pre-push hook")
+-    a = p.parse_args(argv)
++    from ._options import parse
++    options_host = parse(27, argv, install_main)
++    a = options_host.args
++    from . import _native
+     wt = os.path.abspath(a.worktree)
+-    rc, path = git(["rev-parse", "--git-path", "hooks/pre-push"], wt)
+-    if rc != 0:
+-        print("install-pre-push: not a git worktree: %s" % wt, file=sys.stderr)
+-        return 3
+-    path = path if os.path.isabs(path) else os.path.join(wt, path)
+-    if os.path.exists(path) and not a.force:
+-        print("install-pre-push: %s exists; use --force to overwrite" % path, file=sys.stderr)
+-        return 2
+-    guard = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "bin", "alias-guard")
+-    os.makedirs(os.path.dirname(path), exist_ok=True)
+-    with open(path, "w") as f:
+-        f.write(render_hook(a.profile, guard, wt))
+-    os.chmod(path, 0o755)
+-    print(path)
+-    return 0
++    path = guard = None
++
++    def operation(op, text, i, j):
++        nonlocal path, guard
++        if op == "resolve":
++            rc, path = git(["rev-parse", "--git-path", "hooks/pre-push"], wt)
++            path = path if os.path.isabs(path) else os.path.join(wt, path)
++            return rc == 0
++        if op == "refuse":
++            print("install-pre-push: not a git worktree: %s" % wt, file=sys.stderr)
++        elif op == "conflict":
++            return os.path.exists(path) and not a.force
++        elif op == "existing":
++            print("install-pre-push: %s exists; use --force to overwrite" % path, file=sys.stderr)
++        elif op == "prepare":
++            guard = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "bin", "alias-guard")
++            os.makedirs(os.path.dirname(path), exist_ok=True)
++        elif op == "write":
++            with open(path, "w") as f:
++                f.write(render_hook(a.profile, guard, wt))
++        elif op == "permissions":
++            os.chmod(path, 0o755)
++        elif op == "print":
++            print(path)
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(27, operation)
 --- a/conductor_orca/devin.py
 +++ b/conductor_orca/devin.py
 @@ -1,11 +1,11 @@
@@ -148,6 +205,110 @@
  
  
  def artifact(path):
+@@ -475,51 +463,57 @@
+ 
+ 
+ def main(argv=None):
+-    parser = argparse.ArgumentParser(description=__doc__)
+-    modes = parser.add_subparsers(dest="mode", required=True)
+-    cmd = modes.add_parser("worktrees")
+-    cmd.add_argument("--apply", action="store_true", help="actually remove data; owner approval required")
+-    cmd = modes.add_parser("sweep", help="report storage quiet for at least seven days")
+-    cmd.add_argument("--apply", action="store_true", help="remove eligible data; owner approval required")
+-    cmd.add_argument("--retention", type=Path, help="dry-run override for config/retention.json")
+-    cmd.add_argument("--report", type=Path, help="write a dry-run report to this path instead")
+-    cmd.add_argument("--metadata-only", action="store_true", help="dry run without reading Git metadata")
+-    cmd.add_argument("--approve-file", type=Path, help="TSV: unit path, fingerprint, optional drop-git")
+-    cmd.add_argument("--approved-ref", help="owner approval reference for --approve-file")
+-    args = parser.parse_args(argv)
++    from ._options import parse
++    options_host = parse(25, argv, main)
++    args = options_host.args
++    parser = options_host.parser
+     local = Local(Path.home().resolve())
+-    if args.mode == "sweep":
+-        from .disk_gc_sweep import sweep
+-        if args.apply and (args.report is not None or args.retention is not None or args.metadata_only):
+-            parser.error("--retention, --report and --metadata-only are dry-run only")
+-        if bool(args.approve_file) != bool(args.approved_ref and args.approved_ref.strip()):
+-            parser.error("--approve-file and --approved-ref must be supplied together")
+-        return sweep(local, args)
++    from . import _native
+     report = {"mode": args.mode, "apply": args.apply, "items": [], "errors": []}
+-    if args.apply:
+-        run_id = str(uuid.uuid4())
+-        try:
+-            with apply_lock(local.home) as path:
+-                scan(local, args, report)
+-                ledger.append_record({"run_id": run_id, "event_type": "update", "maintenance_event": "disk_gc",
+-                                      "ts": datetime.now(timezone.utc).isoformat(), "company": "local", "item": 273,
+-                                      "dispatch": None, "role": "maintenance", "model_requested": "none",
+-                                      "model_actual": "none", "provider": "local", "attempt": 1,
+-                                      "outcome": "failed" if report["errors"] else "accepted",
+-                                      "mode": args.mode, "disk_gc": summarize(report), "errors": report["errors"]},
+-                                     path=path, require_provenance=False)
+-            report["ledger_run_id"] = run_id
+-        except (OSError, Unverified, ledger.LedgerError, ValueError) as exc:
+-            report["errors"].append(f"apply/ledger: {exc}")
+-    else:
+-        scan(local, args, report)
+-    summary = report["summary"] = summarize(report)
+-    print(json.dumps(report, ensure_ascii=True))
+-    skipped = ", ".join(f"{reason}={count} ({summary['skipped_bytes_by_reason'][reason] / 1e9:.3f} GB)"
+-                        for reason, count in sorted(summary["skipped_by_reason"].items()))
+-    print(f"{args.mode}: {summary['items']} mục; đủ điều kiện {summary['eligible']} "
+-          f"({summary['eligible_bytes'] / 1e9:.3f} GB); đã dọn {summary['removed']} "
+-          f"({summary['removed_bytes'] / 1e9:.3f} GB); tệp {summary['files']}; "
+-          f"bỏ qua: {skipped or 'không'}; tham chiếu qua biến chưa giải: {summary['unresolved_references']}; "
+-          f"lỗi: {len(report['errors'])}.", file=sys.stderr)
+-    return 1 if report["errors"] else 0
++
++    def operation(op, text, i, j):
++        if op == "sweeping":
++            return args.mode == "sweep"
++        if op == "apply":
++            return args.apply
++        if op == "overrides":
++            return args.report is not None or args.retention is not None or args.metadata_only
++        if op == "unpaired":
++            return bool(args.approve_file) != bool(args.approved_ref and args.approved_ref.strip())
++        if op == "usage":
++            parser.error(text)
++        if op == "sweep":
++            from .disk_gc_sweep import sweep
++            return sweep(local, args)
++        if op == "locked_scan":
++            run_id = str(uuid.uuid4())
++            try:
++                with apply_lock(local.home) as path:
++                    scan(local, args, report)
++                    ledger.append_record({"run_id": run_id, "event_type": "update", "maintenance_event": "disk_gc",
++                                          "ts": datetime.now(timezone.utc).isoformat(), "company": "local", "item": 273,
++                                          "dispatch": None, "role": "maintenance", "model_requested": "none",
++                                          "model_actual": "none", "provider": "local", "attempt": 1,
++                                          "outcome": "failed" if report["errors"] else "accepted",
++                                          "mode": args.mode, "disk_gc": summarize(report), "errors": report["errors"]},
++                                         path=path, require_provenance=False)
++                report["ledger_run_id"] = run_id
++            except (OSError, Unverified, ledger.LedgerError, ValueError) as exc:
++                report["errors"].append(f"apply/ledger: {exc}")
++        elif op == "scan":
++            scan(local, args, report)
++        elif op == "summary":
++            summary = report["summary"] = summarize(report)
++            print(json.dumps(report, ensure_ascii=True))
++            skipped = ", ".join(f"{reason}={count} ({summary['skipped_bytes_by_reason'][reason] / 1e9:.3f} GB)"
++                                for reason, count in sorted(summary["skipped_by_reason"].items()))
++            print(f"{args.mode}: {summary['items']} mục; đủ điều kiện {summary['eligible']} "
++                  f"({summary['eligible_bytes'] / 1e9:.3f} GB); đã dọn {summary['removed']} "
++                  f"({summary['removed_bytes'] / 1e9:.3f} GB); tệp {summary['files']}; "
++                  f"bỏ qua: {skipped or 'không'}; tham chiếu qua biến chưa giải: {summary['unresolved_references']}; "
++                  f"lỗi: {len(report['errors'])}.", file=sys.stderr)
++        elif op == "errors":
++            return bool(report["errors"])
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(25, operation)
 --- a/conductor_orca/dispatch.py
 +++ b/conductor_orca/dispatch.py
 @@ -181,28 +181,30 @@
@@ -201,6 +362,115 @@
          raise DispatchError("model-route returned no route")
      return route
  
+@@ -2040,66 +2042,48 @@
+ 
+ 
+ def main(argv=None):
+-    argv = sys.argv[1:] if argv is None else argv
+-    mode = argv[0] if argv[:1] in (["handoff"], ["claim-recover"]) else None
+-    handoff = mode == "handoff"
+-    recovery = mode == "claim-recover"
+-    parser = argparse.ArgumentParser(prog=f"dispatch {mode}" if mode else "dispatch", description=__doc__)
+-    if not recovery:
+-        parser.add_argument("--worktree", required=handoff, default="new-child")
+-    if recovery:
+-        parser.add_argument("--profile", required=True)
+-        parser.add_argument("--item", required=True, type=int)
+-        parser.add_argument("--lineage", required=True)
+-        parser.add_argument("--task", required=True)
+-        parser.add_argument("--round", required=True, type=int)
+-        parser.add_argument("--evidence", required=True, type=Path)
+-        action = parser.add_mutually_exclusive_group()
+-        action.add_argument("--dry-run", action="store_true", help="check and preview recovery (default)")
+-        action.add_argument("--apply", action="store_true", help="archive the claim, append an audit event, then release")
+-    elif handoff:
+-        parser.add_argument("--dispatch", required=True)
+-        parser.add_argument("--task", required=True)
+-        parser.add_argument("--checkpoint", required=True, type=Path)
+-        parser.add_argument("--dry-run", action="store_true", help="preview without stopping or starting a worker or persisting state")
+-        errors = parser.add_mutually_exclusive_group()
+-        errors.add_argument("--rate-limited", action="store_true", help="the current provider returned HTTP 429")
+-        errors.add_argument("--weekly-exhausted", action="store_true",
+-                            help="the exact Devin predecessor ended on failed_precondition: weekly usage quota exhausted")
+-        errors.add_argument("--running-credential", type=int,
+-                            help="check the exact running Devin credential for exhaustion or overage before fencing")
+-        parser.add_argument("--credential-id", type=int, help="known credential of that failed turn (optional)")
+-    else:
+-        parser.add_argument("--profile", required=True)
+-        parser.add_argument("--item", required=True, type=int)
+-        parser.add_argument("--task-json", required=True)
+-        parser.add_argument("--spec-file", required=True, type=Path)
+-        parser.add_argument("--repo", required=True)
+-        parser.add_argument("--decision", help="apply an unused approval receipt on the audited Jev route")
+-        parser.add_argument("--selector", help="with --decision, assert the expected approved selector")
+-        parser.add_argument("--dry-run", action="store_true", help="preview without starting a worker or persisting state")
+-    parser.epilog = ("Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; "
+-                     "4: follow the approval diagnostic; 5: wait; 6: exhausted; "
+-                     "7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; "
+-                     "11: needs_split (no route fits the task context).")
+-    args = parser.parse_args(argv[1:] if mode else argv)
+-    if handoff and args.credential_id is not None and not (args.weekly_exhausted and
+-                                                            devin.credential_id(args.credential_id)):
+-        parser.error("--credential-id requires --weekly-exhausted and a positive credential id")
+-    if handoff and args.running_credential is not None and not devin.credential_id(args.running_credential):
+-        parser.error("--running-credential requires a positive credential id")
+-    if mode is None and args.selector is not None and args.decision is None:
+-        parser.error("--selector requires --decision")
+-    try:
+-        if not handoff and args.item < 1:
+-            raise DispatchError("item must be positive")
+-        (_recover_claim if recovery else _handoff if handoff else _dispatch)(args)
++    from ._options import parse
++    options_host = parse(21, argv, main)
++    args = options_host.args
++    parser = options_host.parser
++    handoff = options_host.mode == "handoff"
++    recovery = options_host.mode == "claim-recover"
++    from . import _native
++
++    def operation(op, text, i, j):
++        if op == "handoff_mode":
++            return handoff
++        if op == "recovery_mode":
++            return recovery
++        if op == "invalid_credential":
++            return args.credential_id is not None and not (args.weekly_exhausted and devin.credential_id(args.credential_id))
++        if op == "invalid_running":
++            return args.running_credential is not None and not devin.credential_id(args.running_credential)
++        if op == "unbound":
++            return args.selector is not None and args.decision is None
++        if op == "invalid_item":
++            return args.item < 1
++        if op == "invalid":
++            raise DispatchError(text)
++        if op == "usage":
++            parser.error(text)
++        if op == "recover":
++            _recover_claim(args)
++        elif op == "handoff":
++            _handoff(args)
++        elif op == "dispatch":
++            _dispatch(args)
++        else:
++            raise RuntimeError(op)
++
++    try:
++        return _native.workflow(21, operation)
+     except route_decision.DecisionError as exc:
+         print(f"dispatch: {exc}", file=sys.stderr)
+         return route_decision.REFUSED
+     except common.ScopeError as exc:
+         print(f"dispatch: {exc}", file=sys.stderr)
+-        if mode is None:
++        if options_host.mode is None:
+             _scope_owner_report(args, exc)
+         return exc.exit_code
+     except (OSError, ValueError, KeyError, TypeError, AttributeError, ledger.LedgerError, quota.GateError,
+@@ -2108,4 +2092,3 @@
+             print(exc.output, end="")
+         print(f"dispatch: {exc}", file=sys.stderr)
+         return exc.code if isinstance(exc, DispatchError) else 2
+-    return 0
 --- a/conductor_orca/glue.py
 +++ b/conductor_orca/glue.py
 @@ -158,24 +158,8 @@
@@ -230,10 +500,18 @@
  
  
  def _json_groups(raw):
-@@ -746,16 +730,23 @@
-     parser.add_argument("--dry-run", action="store_true", help="print facts, groups and the prompt; do not call the model")
-     parser.add_argument("--json", action="store_true", help="print the full result record as JSON")
-     args = parser.parse_args(argv)
+@@ -738,24 +722,26 @@
+ 
+ 
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="report-glue", description="Lay out a report into a short Vietnamese template with MiniMax-M4 "
+-                                     "(whole line groups are copied verbatim by code), then fact-check; falls back to the original.")
+-    parser.add_argument("--in", dest="source", required=True, help="report file, '-' for stdin, or inline JSON")
+-    parser.add_argument("--kind", required=True, choices=KINDS)
+-    parser.add_argument("--dry-run", action="store_true", help="print facts, groups and the prompt; do not call the model")
+-    parser.add_argument("--json", action="store_true", help="print the full result record as JSON")
+-    args = parser.parse_args(argv)
 -    try:
 -        raw, source = _read_input(args.source)
 -    except (ValueError, OSError) as exc:
@@ -244,6 +522,9 @@
 -        if source.get("via") and not args.dry_run:
 -            # stdin / inline originals have no file to point at: keep them under ~/.conductor/glue/<sha256>.txt.
 -            # If that fails the reader would have nothing to open, so the model is NOT called.
++    from ._options import parse
++    options_host = parse(15, argv, main)
++    args = options_host.args
 +    from . import _native
 +    raw = source = skip = out = failure = None
 +
@@ -264,7 +545,7 @@
              via = source["via"]
              try:
                  source = {"label": save_original(raw), "via": via}
-@@ -763,12 +754,21 @@
+@@ -763,12 +749,21 @@
                  reason = getattr(exc, "strerror", None) or type(exc).__name__
                  source = {"label": "%s (không lưu được bản gốc: %s)" % (via, reason), "via": None}
                  skip = ("original_unsaved", "không lưu được bản gốc (%s), nên không gọi MiniMax; in nguyên văn bản gốc ngay ở trên." % reason)
@@ -345,12 +626,98 @@
  
  
  def _dep_detail(d):
+@@ -990,51 +992,33 @@
+ # ---------------------------------------------------------------- CLI
+ 
+ def main(argv=None):
+-    p = Usage(prog="conductor-install", description="Project-local conductor-orca installer. See docs/install.md.")
+-    sub = p.add_subparsers(dest="cmd", required=True, parser_class=Usage)
+-
+-    def common(sp, target_required=True):
+-        sp.add_argument("--target", required=target_required, help="git work-tree root to install into")
+-        sp.add_argument("--policy-dir", help="policy directory (default: $POLICY_DIR, else the toolkit default, see docs/install.md)")
+-        sp.add_argument("--omp-config", help="omp config.yml (default: $OMP_CONFIG, else ~/.omp/agent/config.yml)")
+-
+-    for name, help_ in (("plan", "dry run: list every write, change nothing"), ("install", "apply; idempotent")):
+-        sp = sub.add_parser(name, help=help_)
+-        common(sp)
+-        sp.add_argument("--with-omp-rules", action="store_true", help="symlink rules/ttsr/*.md into <target>/.omp/rules")
+-    common(sub.add_parser("uninstall", help="remove only unmodified entries listed in the manifest"))
+-    sp = sub.add_parser("verify", help="manifest integrity + synthetic gate smoke test")
+-    common(sp)
+-    sp.add_argument("--live", action="store_true", help="also run the installed policy-check (and alias-guard with --profile) on live inputs")
+-    sp.add_argument("--profile")
+-    sp.add_argument("--require-routing", action="store_true",
+-                    help="also require conductor.py, orca and omp, and run one benign installed `pick <profile> implement` (needs --profile)")
+-    sp.add_argument("--rehearsal", action="store_true",
+-                    help="allow --require-routing to run with fixture or overridden dependencies; the result is labelled rehearsal and never ready")
+-    sp.add_argument("--trust-override", action="store_true",
+-                    help="vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency (mode attested-override)")
+-    sp.add_argument("--omp", action="store_true", help="also run `omp ttsr list` in the target (omp may populate its own cache under HOME and reads project config)")
+-    sp = sub.add_parser("detect", help="available/configured/usable/proven per component")
+-    common(sp, target_required=False)
+-    sp.add_argument("--probe", action="store_true", help="run read-only probes (installed gates after an integrity check, omp ttsr list, orca status/worktree/worker-list/worker-show, docker ps, loopback GETs)")
+-    sp.add_argument("--profile", help="profile for alias-guard and Phoenix project name (default personal)")
+-    sp.add_argument("--trust-override", action="store_true",
+-                    help="vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency")
+-    sp.add_argument("--dispatch", help="Orca dispatch id; counts as proof only if it is this target's worktree and succeeded")
+-    sp.add_argument("--require", action="append", default=[], metavar="COMPONENT:LEVEL")
+-    args = p.parse_args(argv)
+-    try:
+-        if args.cmd in ("plan", "install"):
+-            report, code = cmd_install(args, args.cmd == "plan")
+-        elif args.cmd == "uninstall":
++    from ._options import parse
++    options_host = parse(24, argv, main)
++    args = options_host.args
++    from . import _native
++    report = code = None
++
++    def operation(op, text, i, j):
++        nonlocal report, code
++        if op == "is":
++            return args.cmd == text
++        if op in ("plan", "install"):
++            report, code = cmd_install(args, op == "plan")
++        elif op == "uninstall":
+             report, code = cmd_uninstall(args)
+-        elif args.cmd == "verify":
++        elif op == "verify":
+             report, code = cmd_verify(args)
++        elif op == "detect":
++            report = detect(args)
++        elif op == "unmet":
++            report["requirements_unmet"] = _unmet(report, args.require)
++            return bool(report["requirements_unmet"])
++        elif op == "exit":
++            return code
+         else:
+-            report = detect(args)
+-            unmet = _unmet(report, args.require)
+-            report["requirements_unmet"] = unmet
+-            code = 1 if unmet else 0
++            raise RuntimeError(op)
++    try:
++        code = _native.workflow(24, operation)
+     except (Refused, Missing) as exc:
+         report, code = {"schema_version": 1, "command": args.cmd, "verdict": "refused" if isinstance(exc, Refused) else "missing_prerequisite",
+                         "error": str(exc)}, exc.exit_code
 --- a/conductor_orca/jev.py
 +++ b/conductor_orca/jev.py
-@@ -126,17 +126,30 @@
-     p.add_argument("--model")
-     p.add_argument("--timeout", type=float)
-     a = p.parse_args(argv)
+@@ -116,27 +116,33 @@
+ 
+ 
+ def main(argv=None):
+-    import argparse
+-    p = argparse.ArgumentParser(prog="jev-ask", description="Ask Jev (TypeSafe) a typed question; logs to ~/.conductor/judge.log")
+-    p.add_argument("--questions", required=True, help="JSON object or path to a JSON file (conductor.py judge schema)")
+-    p.add_argument("--state", help="JSON context for the decision")
+-    p.add_argument("--profile", help="company profile making the call (logged)")
+-    p.add_argument("--item", help="work item id (logged)")
+-    p.add_argument("--purpose", help="why the call is made, e.g. lane, context-score (logged)")
+-    p.add_argument("--model")
+-    p.add_argument("--timeout", type=float)
+-    a = p.parse_args(argv)
 -    q = a.questions
 -    if not q.lstrip().startswith("{"):
 -        try:
@@ -365,6 +732,9 @@
 -        return 1
 -    print(json.dumps(out, indent=2))
 -    return 0
++    from ._options import parse
++    options_host = parse(14, argv, main)
++    a = options_host.args
 +    from . import _native
 +    q, error, answer = a.questions, None, None
 +
@@ -431,23 +801,31 @@
  
  
  def append_once(path, value):
-@@ -323,22 +324,39 @@
-     else:
-         parser.add_argument("record", nargs="?", default="-", help="JSON file; default stdin")
-     args = parser.parse_args(argv[1:] if recording else argv)
--    try:
--        if recording:
--            if not re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence):
--                raise LedgerError("expected a review:, test:, or owner: evidence reference without free text")
--            if args.replace is not None and args.replace < 1:
--                raise LedgerError("--replace must name a positive ledger line number")
-+    from . import _native
-+    record = result = None
+@@ -305,40 +306,56 @@
+     return append_record(result, path)
+ 
+ 
++from ._command import Command
 +
-+    def operation(op, text, i, j):
-+        nonlocal record, result
++
++class _Ledger(Command):
++    handled = (OSError, ValueError, LedgerError)
++
++    def __init__(self, argv):
++        argv = sys.argv[1:] if argv is None else argv
++        self.recording = argv[:1] == ["result"]
++        super().__init__(argv[1:] if self.recording else argv)
++
++    def step(self, op, text, i, j):
 +        if op == "recording":
-+            return recording
++            return self.recording
++        if op == "outcomes":
++            self.options["choices"] = FINAL_OUTCOMES
++            return
++        if op == "epilog":
++            self.parser.epilog = text
++            return
++        args = self.args
 +        if op == "valid_evidence":
 +            return bool(re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence))
 +        if op == "valid_line":
@@ -455,42 +833,84 @@
 +        if op == "refuse":
 +            raise LedgerError(text)
 +        if op == "result":
-             result = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace)
--        elif args.record == "-":
--            result = append_record(json.load(sys.stdin))
++            self.data = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace)
 +        elif op == "stdin":
 +            return args.record == "-"
 +        elif op == "read_stdin":
-+            record = json.load(sys.stdin)
++            self.record = json.load(sys.stdin)
 +        elif op == "read_file":
-+            record = load_json(args.record)
++            self.record = load_json(args.record)
 +        elif op == "append":
-+            result = append_record(record)
-+        elif op == "write":
-+            print(json.dumps(result, indent=2, ensure_ascii=False))
-         else:
--            result = append_record(load_json(args.record))
++            self.data = append_record(self.record)
++        else:
 +            raise RuntimeError(op)
 +
-+    try:
-+        return _native.workflow(13, operation)
-     except (OSError, ValueError, LedgerError) as exc:
-         print("ledger-append: %s" % exc, file=sys.stderr)
-         return 2
++    def write(self, verdict):
++        if verdict == "error":
++            print("ledger-append: %s" % self.error, file=sys.stderr)
++        else:
++            print(json.dumps(self.data, indent=2, ensure_ascii=False))
++
++
+ def main(argv=None):
+-    import argparse
+-    argv = sys.argv[1:] if argv is None else argv
+-    recording = argv[:1] == ["result"]
+-    parser = argparse.ArgumentParser(prog="ledger-append result" if recording else "ledger-append",
+-                                     description="Validate, stamp and append one Orca ledger line.",
+-                                     epilog=None if recording else "Use ledger-append result --help for final dispatch outcomes.")
+-    if recording:
+-        parser.add_argument("--profile", required=True)
+-        parser.add_argument("--dispatch", required=True)
+-        parser.add_argument("--outcome", required=True, choices=FINAL_OUTCOMES)
+-        parser.add_argument("--evidence", required=True, metavar="{review,test,owner}:REF",
+-                            help="reference to an existing review, test artifact or owner decision")
+-        parser.add_argument("--replace", type=int, metavar="LINE",
+-                            help="supersede the current result at this 1-based ledger line with new evidence")
+-    else:
+-        parser.add_argument("record", nargs="?", default="-", help="JSON file; default stdin")
+-    args = parser.parse_args(argv[1:] if recording else argv)
+-    try:
+-        if recording:
+-            if not re.fullmatch(r"(review|test|owner):[A-Za-z0-9][A-Za-z0-9._:/@#%+?-]{0,254}", args.evidence):
+-                raise LedgerError("expected a review:, test:, or owner: evidence reference without free text")
+-            if args.replace is not None and args.replace < 1:
+-                raise LedgerError("--replace must name a positive ledger line number")
+-            result = _record_result(args.profile, args.dispatch, args.outcome, args.evidence, args.replace)
+-        elif args.record == "-":
+-            result = append_record(json.load(sys.stdin))
+-        else:
+-            result = append_record(load_json(args.record))
+-    except (OSError, ValueError, LedgerError) as exc:
+-        print("ledger-append: %s" % exc, file=sys.stderr)
+-        return 2
 -    print(json.dumps(result, indent=2, ensure_ascii=False))
 -    return 0
++    from . import _native
++    return _native.workflow(13, _Ledger(argv))
  
  
  if __name__ == "__main__":
 --- a/conductor_orca/ledger_span.py
 +++ b/conductor_orca/ledger_span.py
-@@ -263,6 +263,17 @@
-     parser.add_argument("--profile")
-     parser.add_argument("--endpoint")
-     args = parser.parse_args(argv)
+@@ -255,14 +255,20 @@
+ 
+ 
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="ledger-span", description="Export conductor ledger records as idempotent OTLP spans")
+-    parser.add_argument("--ledger", default=DEFAULT_LEDGER)
+-    parser.add_argument("--results", default=DEFAULT_RESULTS, help="glob for result.json records")
+-    parser.add_argument("--state", default=DEFAULT_STATE)
+-    parser.add_argument("--profile")
+-    parser.add_argument("--endpoint")
+-    args = parser.parse_args(argv)
 -    result = export(args.ledger, args.results, args.state, args.profile, args.endpoint)
 -    print(json.dumps(result, sort_keys=True))
 -    return 0 if result["error"] is None else 2
++    from ._options import parse
++    options_host = parse(17, argv, main)
++    args = options_host.args
 +    from . import _native
 +    result = None
 +
@@ -532,7 +952,31 @@
  
  
  def _option(command, option):
-@@ -238,51 +226,77 @@
+@@ -208,19 +196,10 @@
+ 
+ 
+ def run_main(argv=None):
+-    parser = argparse.ArgumentParser(prog="observer-run", description="Trace and ledger one fresh harness attempt")
+-    for key in ("bot", "item", "task", "role"):
+-        parser.add_argument("--" + key, required=True, type=_parse_token)
+-    parser.add_argument("--profile", required=True)
+-    parser.add_argument("--model-requested", required=True)
+-    for key in ("dispatch", "account", "retry-of"):
+-        parser.add_argument("--" + key, type=_parse_token)
+-    parser.add_argument("--virtual-day", type=_positive)
+-    parser.add_argument("--attempt", type=_positive, default=1)
+-    parser.add_argument("--harness", choices=tuple(COUNTS), required=True)
+-    parser.add_argument("--run-id", type=uuid.UUID, default=None)
+-    parser.add_argument("command", nargs=argparse.REMAINDER)
+-    args = parser.parse_args(argv)
++    from ._options import parse
++    options_host = parse(18, argv, run_main)
++    args = options_host.args
++    parser = options_host.parser
+     command = args.command[1:] if args.command[:1] == ["--"] else args.command
+     if not command or not _shaped(args.profile, r"[a-z0-9][a-z0-9-]{0,31}") or not _shaped(args.model_requested, MODEL):
+         parser.error("expected a command, a lowercase profile, and a model selector")
+@@ -238,51 +217,77 @@
      start_ns = time.time_ns()
      start_monotonic_ns = time.monotonic_ns()
      start = dict(run_id=run_id, bot=args.bot, company=args.profile, start_ns=start_ns)
@@ -655,8 +1099,32 @@
  
  
  def _journal(path):
-@@ -421,36 +435,64 @@
-     args = _inventory_parser("observer-check", "Read-only 24-hour run coverage").parse_args(argv)
+@@ -369,17 +374,6 @@
+     return Path(path), bot
+ 
+ 
+-def _inventory_parser(name, description):
+-    parser = argparse.ArgumentParser(prog=name, description=description)
+-    parser.add_argument("--seen", type=Path, default=_seen_path())
+-    parser.add_argument("--ledger", type=Path, default=Path(common.ledger_path()))
+-    roots = _session_roots(os.environ)
+-    parser.add_argument("--omp-sessions", type=Path, default=roots["omp"])
+-    parser.add_argument("--claude-projects", type=Path, default=roots["claude"])
+-    parser.add_argument("--bot-root", action="append", type=_bot_root, default=[], metavar="BOT=DIR")
+-    return parser
+-
+-
+ def _dispatch_roots(path):
+     roots = {}
+     for row in _records(path):
+@@ -418,39 +412,71 @@
+ 
+ 
+ def check_main(argv=None):
+-    args = _inventory_parser("observer-check", "Read-only 24-hour run coverage").parse_args(argv)
++    from ._options import parse
++    options_host = parse(19, argv, check_main)
++    args = options_host.args
      end = time.time_ns()
      start = end - DAY_NS
 +    from . import _native
@@ -692,7 +1160,10 @@
  
  
  def scan_main(argv=None):
-     args = _inventory_parser("observer-scan", "Print unwrapped session ledger candidates without writing to disk").parse_args(argv)
+-    args = _inventory_parser("observer-scan", "Print unwrapped session ledger candidates without writing to disk").parse_args(argv)
++    from ._options import parse
++    options_host = parse(20, argv, scan_main)
++    args = options_host.args
      end = time.time_ns()
 -    try:
 -        journal = _journal(args.seen)
@@ -791,10 +1262,19 @@
      body = ""
      for kind, title in SECTIONS:
          items = [i for i in keep if cands[i]["kind"] == kind]
-@@ -266,10 +265,22 @@
-     p.add_argument("--max-bytes", type=int, default=4096)
-     p.add_argument("--item")
-     a = p.parse_args(argv)
+@@ -257,19 +256,25 @@
+ 
+ 
+ def main(argv=None):
+-    import argparse
+-    p = argparse.ArgumentParser(prog="context-pack", description="Markdown context pack from nano-brain for a worker spec.")
+-    p.add_argument("profile")
+-    p.add_argument("repo")
+-    p.add_argument("--task", required=True, help="task spec markdown")
+-    p.add_argument("--files", default="", help="comma-separated files in scope")
+-    p.add_argument("--max-bytes", type=int, default=4096)
+-    p.add_argument("--item")
+-    a = p.parse_args(argv)
 -    try:
 -        out = build(a.profile, a.repo, a.task, [f for f in a.files.split(",") if f], a.max_bytes, item=a.item)
 -    except PackError as e:
@@ -802,6 +1282,9 @@
 -        return 2
 -    sys.stdout.write(out)
 -    return 0
++    from ._options import parse
++    options_host = parse(16, argv, main)
++    a = options_host.args
 +    from . import _native
 +    files = out = None
 +
@@ -1635,6 +2118,146 @@
      try:
          route_decision._owner_comment(entry["owner_item"], entry["owner_event"])
      except route_decision.DecisionError as exc:
+@@ -191,37 +192,36 @@
+ 
+ 
+ def main(argv=None):
+-    parser = argparse.ArgumentParser(prog="reserve-override", description="Let review roles use a pool's weekly "
+-                                     "reserve, on an owner comment that quota-gate re-checks on every use. Exit 0 ok, "
+-                                     "1 nothing to remove, 2 refused.")
+-    parser.add_argument("--file", help="default: RESERVE_OVERRIDES, else ~/.conductor/reserve-overrides.json")
+-    commands = parser.add_subparsers(dest="command", required=True)
+-    add = commands.add_parser("add", help="add or replace the entry for one pool and owner event")
+-    add.add_argument("--pool", required=True)
+-    add.add_argument("--roles", required=True, help="comma separated, out of %s" % ",".join(ROLES))
+-    add.add_argument("--floor", required=True, type=float, help="weekly quota fraction that stays untouched, e.g. 0.0")
+-    add.add_argument("--expires", required=True, help="ISO 8601 with zone, e.g. 2026-12-10T07:00:00Z")
+-    add.add_argument("--while-exhausted", required=True,
+-                     help="must be %s: the override applies only while that pool cannot serve" % CONDITION)
+-    commands.add_parser("list", help="show every entry and whether the gate would apply it now")
+-    remove = commands.add_parser("remove", help="remove the entries of one owner event")
+-    remove.add_argument("--pool", help="only this pool's entry")
+-    for command in (add, remove):
+-        command.add_argument("--item", required=True, type=int, help="owner item number")
+-        command.add_argument("--event", required=True, help="owner comment event ID, e.g. e4962")
+-    args = parser.parse_args(argv)
++    from ._options import parse
++    options_host = parse(23, argv, main)
++    args = options_host.args
+     path = os.path.abspath(args.file or default_path())
+-    try:
+-        rules, now = quota.load_rules(), quota.now_ts()
+-        if args.command == "add":
++    from . import _native
++    rules = now = result = None
++
++    def operation(op, text, i, j):
++        nonlocal rules, now, result
++        if op == "rules":
++            rules, now = quota.load_rules(), quota.now_ts()
++        elif op == "adding":
++            return args.command == "add"
++        elif op == "removing":
++            return args.command == "remove"
++        elif op == "add":
+             result = _add(args, path, rules, now)
+-        elif args.command == "remove":
++        elif op == "remove":
+             result = _remove(args, path)
+-        else:
++        elif op == "list":
+             result = {"path": path, "entries": [{"entry": e, "status": _status(e, rules, now)}
+                                                 for e in read_entries(path)]}
++        elif op == "write":
++            print(json.dumps(result, ensure_ascii=False, indent=1))
++        elif op == "removed":
++            return bool(result["removed"])
++        else:
++            raise RuntimeError(op)
++    try:
++        return _native.workflow(23, operation)
+     except (OverrideError, OSError, ValueError) as exc:
+         print("reserve-override: %s" % exc, file=sys.stderr)
+         return 2
+-    print(json.dumps(result, ensure_ascii=False, indent=1))
+-    return 1 if args.command == "remove" and not result["removed"] else 0
+--- a/conductor_orca/route_decision.py
++++ b/conductor_orca/route_decision.py
+@@ -833,16 +833,23 @@
+         record["override_by"] = "owner"
+     encoded = (json.dumps(record, ensure_ascii=False) + "\n").encode("utf-8")
+     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+-    # Reserve before publishing the receipt. An interrupted write must not free an event.
+-    for claim, label in claims:
+-        try:
+-            _publish(claim, decision_id.encode("ascii"))
+-        except FileExistsError as exc:
+-            raise DecisionError(f"{label} already claimed by a route decision") from exc
+-    _publish(path, encoded)
+-    # The per-ID index is append-only and covers the exact receipt bytes. A crash between publishes
+-    # leaves an unusable receipt; no ID is printed until both entries are durable.
+-    _publish(path.with_suffix(".sha256"), sha256(encoded).hexdigest().encode("ascii"))
++    from . import _native
++    def publish(op, text, i, j):
++        if op == "claims":
++            return len(claims)
++        if op == "claim":
++            claim, label = claims[i]
++            try:
++                _publish(claim, decision_id.encode("ascii"))
++            except FileExistsError as exc:
++                raise DecisionError(f"{label} already claimed by a route decision") from exc
++        elif op == "receipt":
++            _publish(path, encoded)
++        elif op == "index":
++            _publish(path.with_suffix(".sha256"), sha256(encoded).hexdigest().encode("ascii"))
++        else:
++            raise RuntimeError(op)
++    _native.workflow(22, publish)
+     return dict(binding, id=decision_id)
+ 
+ 
+@@ -959,24 +966,22 @@
+ 
+ 
+ def main(argv=None):
+-    parser = argparse.ArgumentParser(prog="route-decision", description=__doc__)
+-    record = parser.add_subparsers(dest="command", required=True).add_parser("record")
+-    record.add_argument("--task", required=True, type=Path)
+-    record.add_argument("--profile", required=True)
+-    record.add_argument("--item", required=True, type=int)
+-    record.add_argument("--repo", required=True)
+-    record.add_argument("--worktree", required=True, help="new-child, new-top-level or a stable existing worktree ID")
+-    record.add_argument("--spec-file", required=True, type=Path)
+-    record.add_argument("--selector", required=True)
+-    record.add_argument("--approver", required=True, choices=("nho", "owner", "delegate"))
+-    record.add_argument("--reason", required=True)
+-    record.add_argument("--owner-ref", help="owner comment event, or delegate comment event on the grant item")
+-    record.add_argument("--question-ref", help="dispatched item's ask event; required for --approver delegate")
+-    record.add_argument("--ttl", help="positive duration in s, m, h or d (default 24h for owner, 2h for delegate)")
+-    record.add_argument("--dry-run", action="store_true", help="verify approval and print binding without claiming it")
+-    args = parser.parse_args(argv)
+-    try:
+-        print(json.dumps(_record(args), ensure_ascii=False))
++    from ._options import parse
++    options_host = parse(29, argv, main)
++    args = options_host.args
++    from . import _native
++    record = None
++
++    def operation(op, text, i, j):
++        nonlocal record
++        if op == "record":
++            record = _record(args)
++        elif op == "write":
++            print(json.dumps(record, ensure_ascii=False))
++        else:
++            raise RuntimeError(op)
++    try:
++        _native.workflow(29, operation)
+     except common.ScopeError as exc:
+         print(f"route-decision: {exc}", file=sys.stderr)
+         return exc.exit_code
 --- a/conductor_orca/routing.py
 +++ b/conductor_orca/routing.py
 @@ -169,13 +169,17 @@
@@ -1670,3 +2293,132 @@
      wall = times[-1] - times[0]
      usage = {field: sum(column) if None not in column else NA for field, column in
               zip((*TOKEN_COLUMNS, "omp_api_estimate_usd"), zip(*requests.values()))}
+@@ -370,33 +371,41 @@
+ 
+ 
+ def main(argv=None):
+-    parser = argparse.ArgumentParser(prog="session-report", description=__doc__)
+-    parser.add_argument("--profile", default="personal")
+-    parser.add_argument("--days", type=int, default=7, help="rolling days, default 7")
+-    parser.add_argument("--since", help="explicit ISO-8601 UTC lower bound instead of --days")
+-    parser.add_argument("--as-of", help="ISO-8601 UTC upper bound; default now")
+-    parser.add_argument("--by-task", action="store_true", help="include task summaries and per-dispatch metrics")
+-    parser.add_argument("--ledger", type=Path, default=common.ledger_path())
+-    parser.add_argument("--omp-sessions", type=Path)
+-    parser.add_argument("--claude-projects", type=Path, action="append")
+-    args = parser.parse_args(argv)
+-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.profile) or args.days <= 0:
+-        parser.error("expected a lower-case profile and a positive day count")
+-    as_of = ledger.timestamp(args.as_of) if args.as_of else datetime.now(timezone.utc)
+-    since = ledger.timestamp(args.since) if args.since else (as_of - timedelta(days=args.days) if as_of else None)
+-    if not (since and as_of and since < as_of):
+-        parser.error("expected a valid, non-empty ISO-8601 time window")
+-    home = Path.home().resolve()
+-    claude = args.claude_projects or [home / ".claude/projects", *(
+-        home / "Library/Application Support/orca/claude-profiles").glob("*/home/projects")]
+-    roots = {"omp": ((args.omp_sessions or home / ".omp/agent/sessions").resolve(),),
+-             "claude": tuple(dict.fromkeys(p.resolve() for p in claude))}
+-    try:
+-        with args.ledger.open("rb") as handle:
+-            rows = (row for _, row in ledger.dispatch_records(handle))
+-            result = _report(rows, args, since.timestamp(), as_of.timestamp(), roots, home)
+-    except (OSError, ValueError, KeyError, TypeError) as exc:
+-        print(f"session-report: cannot read report evidence ({type(exc).__name__})", file=sys.stderr)
+-        return 2
+-    print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
+-    return 0
++    from ._options import parse
++    options_host = parse(26, argv, main)
++    args = options_host.args
++    parser = options_host.parser
++    from . import _native
++    home = roots = as_of = since = result = None
++
++    def operation(op, text, i, j):
++        nonlocal home, roots, as_of, since, result
++        if op == "invalid_profile":
++            return not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.profile) or args.days <= 0
++        if op == "usage":
++            parser.error(text)
++        if op == "bounds":
++            as_of = ledger.timestamp(args.as_of) if args.as_of else datetime.now(timezone.utc)
++            since = ledger.timestamp(args.since) if args.since else (as_of - timedelta(days=args.days) if as_of else None)
++        elif op == "empty":
++            return not (since and as_of and since < as_of)
++        elif op == "roots":
++            home = Path.home().resolve()
++            claude = args.claude_projects or [home / ".claude/projects", *(
++                home / "Library/Application Support/orca/claude-profiles").glob("*/home/projects")]
++            roots = {"omp": ((args.omp_sessions or home / ".omp/agent/sessions").resolve(),),
++                     "claude": tuple(dict.fromkeys(p.resolve() for p in claude))}
++        elif op == "ledger":
++            try:
++                with args.ledger.open("rb") as handle:
++                    rows = (row for _, row in ledger.dispatch_records(handle))
++                    result = _report(rows, args, since.timestamp(), as_of.timestamp(), roots, home)
++            except (OSError, ValueError, KeyError, TypeError) as exc:
++                print(f"session-report: cannot read report evidence ({type(exc).__name__})", file=sys.stderr)
++                return 0
++            return 1
++        elif op == "write":
++            print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
++        else:
++            raise RuntimeError(op)
++    return _native.workflow(26, operation)
+--- a/hooks/claude-code/install_claude_hooks.py
++++ b/hooks/claude-code/install_claude_hooks.py
+@@ -315,26 +315,35 @@
+ 
+ 
+ def main(argv=None):
+-    import argparse
+-    parser = argparse.ArgumentParser(prog="install-claude-hooks", description="Install the conductor guard hooks into a worktree's project-level .claude/settings.json (dry run unless --apply).")
+-    parser.add_argument("worktree")
+-    parser.add_argument("--apply", action="store_true", help="write the file (default: print what would happen)")
+-    parser.add_argument("--remove", action="store_true", help="undo a previous install (restores the original file when untouched since)")
+-    parser.add_argument("--scope-file", help="path of the scope file the dispatcher writes (sets CONDUCTOR_SCOPE_FILE in the project env)")
+-    parser.add_argument("--flags-path", help="flag ledger path under ~/.conductor (sets CONDUCTOR_HOOK_FLAGS; default ~/.conductor/hook-flags.jsonl)")
+-    parser.add_argument("--launch-env", type=json.loads, metavar="JSON", help="Conductor's Claude dispatch environment")
+-    parser.add_argument("--local", action="store_true", help="use .claude/settings.local.json (not meant to be committed) instead of settings.json")
+-    args = parser.parse_args(argv)
+-    try:
+-        launch_env = args.launch_env
+-        if launch_env is not None and (not isinstance(launch_env, dict) or set(launch_env) != set(DISPATCH_ENV)
+-                                       or not all(isinstance(value, str) for value in launch_env.values())
+-                                       or not args.scope_file or args.local or args.remove):
+-            raise InstallError("--launch-env requires the dispatch environment and --scope-file in project settings")
+-        result = plan(args.worktree, scope_file=args.scope_file, flags_path=args.flags_path, local=args.local,
+-                      remove=args.remove, launch_env=launch_env)
+-        if args.apply:
++    sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
++    try:
++        from conductor_orca import _native
++        from conductor_orca._options import parse
++    finally:
++        sys.path.pop(0)
++    options_host = parse(28, argv, main)
++    args = options_host.args
++    launch_env = args.launch_env
++    result = None
++
++    def operation(op, text, i, j):
++        nonlocal result
++        if op == "validate":
++            if launch_env is not None and (not isinstance(launch_env, dict) or set(launch_env) != set(DISPATCH_ENV)
++                                           or not all(isinstance(value, str) for value in launch_env.values())
++                                           or not args.scope_file or args.local or args.remove):
++                raise InstallError("--launch-env requires the dispatch environment and --scope-file in project settings")
++        elif op == "plan":
++            result = plan(args.worktree, scope_file=args.scope_file, flags_path=args.flags_path, local=args.local,
++                          remove=args.remove, launch_env=launch_env)
++        elif op == "apply":
++            return args.apply
++        elif op == "commit":
+             _commit(result)
++        else:
++            raise RuntimeError(op)
++    try:
++        _native.workflow(28, operation)
+     except InstallError as exc:
+         print("install-claude-hooks: %s" % exc, file=sys.stderr)
+         return 2

@@ -55,5 +55,18 @@ pub fn workflow(c: u64, mode: u8) -> i32 needs { Host } {
     if mode == 18 { return observe_run(c)+1 }
     if mode == 19 { return observe_check(c)+1 }
     if mode == 20 { return observe_scan(c)+1 }
+    if mode == 21 { return dispatch_cli(c)+1 }
+    if mode == 22 { return publish_receipt(c)+1 }
+    if mode == 23 { return override_cli(c)+1 }
+    if mode == 24 { return installer_cli(c)+1 }
+    if mode == 25 { return gc_cli(c)+1 }
+    if mode == 26 { return session_cli(c)+1 }
+    if mode == 27 { return pre_push_cli(c)+1 }
+    if mode == 28 { return hooks_cli(c)+1 }
+    if mode == 29 { return receipt_cli(c)+1 }
+    if mode >= 44 && mode <= 59 && mode != 52 {
+        arguments(c,mode-30)
+        return 1
+    }
     -1
 }

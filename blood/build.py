@@ -1,5 +1,6 @@
 """Build a disposable macOS arm64 candidate from the pinned v9 tree."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -16,11 +17,60 @@ BASE = "39f3e3b432c0abaca352bc638798f39101717fdb"
 VERSION = "0.0.29"
 SHA256 = "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86"
 URL = f"https://github.com/anomalyco/blood/releases/download/v{VERSION}/blood-{VERSION}-macos-arm64.tar.gz"
+NATIVE = ("report-check", "pick", "policy-check", "new-profile", "alias-guard",
+          "quota-gate", "quota-alert", "model-route", "ledger-append",
+          "jev-ask",
+          "report-glue",
+          "context-pack",
+          "ledger-span",
+          "observer-run",
+          "observer-check",
+          "observer-scan",
+          "dispatch",
+          "reserve-override",
+          "conductor-install",
+          "disk-gc",
+          "session-report",
+          "install-pre-push",
+          "install-claude-hooks",
+          "route-decision")
+
+
+def build_executable(work, candidate, compiler, env):
+    """Link a Blood main against this host's libpython for in-process services."""
+    project = work / "command"
+    shutil.copytree(HERE / "src", project)
+    shutil.copytree(HERE / "native", project, dirs_exist_ok=True)
+    shutil.copy2(HERE / "event.h", project)
+    headers = Path(sysconfig.get_path("include")) / "Python.h"
+    library = Path(sysconfig.get_config_var("LIBDIR")) / "libpython3.12.dylib"
+    (project / "lib").mkdir()
+    shutil.copyfile(library, project / "lib" / library.name)
+    (project / "python_install.h").write_text(
+        f"#define PYTHON_PROGRAM {json.dumps(sys.executable)}\n#include {json.dumps(str(headers))}\n")
+    outputs = candidate / "native-bin"
+    outputs.mkdir()
+    binary = outputs / NATIVE[0]
+    for args in (["check"], ["lint"], ["build", "conductor.main", "--release", "--offline", "-o", binary]):
+        subprocess.run([compiler, *args], cwd=project, env=env, stdout=sys.stderr, check=True)
+    for name in NATIVE[1:]:
+        os.link(binary, outputs / name)
+    # Direct execution enters Blood. Existing python -I and runpy callers
+    # parse the shell prologue as a docstring and use the module ABI.
+    launcher = (HERE / "native/launcher.in").read_text()
+    for name in NATIVE:
+        script = candidate / "bin" / name
+        shebang, body = script.read_text().split("\n", 1)
+        if shebang != "#!/usr/bin/env python3":
+            sys.exit(f"unexpected v9 launcher for {name}")
+        script.write_text(launcher.replace("@COMMAND@", name) + body)
 
 
 def main():
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         sys.exit("This pin is for Darwin arm64")
+    if sys.version_info[:2] != (3, 12):
+        sys.exit("The executable currently embeds CPython 3.12")
     scratch = ROOT / ".scratch"
     scratch.mkdir(exist_ok=True)
     if scratch.is_symlink():
@@ -65,6 +115,7 @@ def main():
     subprocess.run(["clang", "-O2", "-Wall", "-Werror", "-bundle", "-undefined", "dynamic_lookup",
                     "-I", sysconfig.get_path("include"), "-I", work, HERE / "bridge.c", work / "libconductor.a",
                     "-o", target / "_native.abi3.so"], env=env, check=True)
+    build_executable(work, candidate, compiler, env)
     print(candidate)
 
 

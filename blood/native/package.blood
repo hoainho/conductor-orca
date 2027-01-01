@@ -1,0 +1,12 @@
+Package {
+    name: "conductor"
+    entry: "conductor.main"
+    ffi: Ffi {
+        symbols: ["conductor_*"]
+        macos: Link {
+            c_sources: ["runtime.c"]
+            lib_dirs: ["lib"]
+            libs: ["python3.12"]
+        }
+    }
+}

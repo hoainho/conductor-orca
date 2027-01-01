@@ -1,0 +1,6 @@
+#!/bin/sh
+""":"
+# Preserve the original script's realpath resolution for symlink invocations.
+if [ -L "$0" ]; then exec /usr/bin/env python3 "$0" "$@"; fi
+exec "${0%/*}/../native-bin/@COMMAND@" "$@"
+":"""

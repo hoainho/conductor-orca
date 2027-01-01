@@ -1,0 +1,288 @@
+namespace conductor
+
+// Argument flags mirror the host's argparse codec. 1 required, 2 switch,
+// 4 integer, 8 path, 16 float, 32 append, 64 empty list, 128 remainder,
+// 256 mutually exclusive. Typed converters and dynamic defaults stay local.
+fn begin(c: u64, name: str, description: str) needs { Host } {
+    let _ = tell(c,"name",name)
+    let _ = tell(c,"start",description)
+}
+
+fn option(c: u64, name: str, flags: u64, help: str) needs { Host } {
+    if help != "" { let _ = tell(c,"help",help) }
+    let _ = emit(c,"option",name,flags,0)
+}
+
+fn subcommand(c: u64, name: str, help: str) needs { Host } {
+    if help != "" { let _ = tell(c,"help",help) }
+    let _ = tell(c,"sub",name)
+}
+
+fn inventory_arguments(c: u64) needs { Host } {
+    let _ = step(c,"seen")
+    option(c,"--seen",8,"")
+    let _ = emit(c,"ledger","",1,0)
+    option(c,"--ledger",8,"")
+    let _ = step(c,"roots")
+    let _ = tell(c,"root","omp")
+    option(c,"--omp-sessions",8,"")
+    let _ = tell(c,"root","claude")
+    option(c,"--claude-projects",8,"")
+    let _ = tell(c,"type","_bot_root")
+    let _ = tell(c,"metavar","BOT=DIR")
+    option(c,"--bot-root",96,"")
+}
+
+fn token_option(c: u64, name: str, required: u64) needs { Host } {
+    let _ = tell(c,"type","_parse_token")
+    option(c,name,required,"")
+}
+
+fn evidence_arguments(c: u64, mode: u8) needs { Host } {
+    if mode == 14 {
+        begin(c,"jev-ask","Ask Jev (TypeSafe) a typed question; logs to ~/.conductor/judge.log")
+        option(c,"--questions",1,"JSON object or path to a JSON file (conductor.py judge schema)")
+        option(c,"--state",0,"JSON context for the decision")
+        option(c,"--profile",0,"company profile making the call (logged)")
+        option(c,"--item",0,"work item id (logged)")
+        option(c,"--purpose",0,"why the call is made, e.g. lane, context-score (logged)")
+        option(c,"--model",0,"")
+        option(c,"--timeout",16,"")
+    } else if mode == 15 {
+        begin(c,"report-glue","Lay out a report into a short Vietnamese template with MiniMax-M4 (whole line groups are copied verbatim by code), then fact-check; falls back to the original.")
+        let _ = tell(c,"dest","source")
+        option(c,"--in",1,"report file, '-' for stdin, or inline JSON")
+        let _ = tell(c,"choices","KINDS")
+        option(c,"--kind",1,"")
+        option(c,"--dry-run",2,"print facts, groups and the prompt; do not call the model")
+        option(c,"--json",2,"print the full result record as JSON")
+    } else if mode == 16 {
+        begin(c,"context-pack","Markdown context pack from nano-brain for a worker spec.")
+        option(c,"profile",0,"")
+        option(c,"repo",0,"")
+        option(c,"--task",1,"task spec markdown")
+        let _ = tell(c,"default","")
+        option(c,"--files",0,"comma-separated files in scope")
+        let _ = emit(c,"number","",0,4096)
+        option(c,"--max-bytes",4,"")
+        option(c,"--item",0,"")
+    } else if mode == 17 {
+        begin(c,"ledger-span","Export conductor ledger records as idempotent OTLP spans")
+        let _ = tell(c,"default_path","DEFAULT_LEDGER")
+        option(c,"--ledger",0,"")
+        let _ = tell(c,"default_path","DEFAULT_RESULTS")
+        option(c,"--results",0,"glob for result.json records")
+        let _ = tell(c,"default_path","DEFAULT_STATE")
+        option(c,"--state",0,"")
+        option(c,"--profile",0,"")
+        option(c,"--endpoint",0,"")
+    } else if mode == 18 {
+        begin(c,"observer-run","Trace and ledger one fresh harness attempt")
+        token_option(c,"--bot",1)
+        token_option(c,"--item",1)
+        token_option(c,"--task",1)
+        token_option(c,"--role",1)
+        option(c,"--profile",1,"")
+        option(c,"--model-requested",1,"")
+        token_option(c,"--dispatch",0)
+        token_option(c,"--account",0)
+        token_option(c,"--retry-of",0)
+        let _ = tell(c,"type","_positive")
+        option(c,"--virtual-day",0,"")
+        let _ = tell(c,"type","_positive")
+        let _ = emit(c,"number","",0,1)
+        option(c,"--attempt",0,"")
+        let _ = tell(c,"choices","harness")
+        option(c,"--harness",1,"")
+        let _ = tell(c,"type","uuid")
+        option(c,"--run-id",0,"")
+        option(c,"command",128,"")
+    } else {
+        if mode == 19 { begin(c,"observer-check","Read-only 24-hour run coverage") }
+        else { begin(c,"observer-scan","Print unwrapped session ledger candidates without writing to disk") }
+        inventory_arguments(c)
+    }
+}
+
+fn dispatch_arguments(c: u64) needs { Host } {
+    let handoff = tell(c,"prefix","handoff") != 0
+    let recovery = !handoff && tell(c,"prefix","claim-recover") != 0
+    begin(c,"dispatch","")
+    if !recovery {
+        let _ = tell(c,"default","new-child")
+        option(c,"--worktree",if handoff { 1u64 } else { 0u64 },"")
+    }
+    if recovery {
+        option(c,"--profile",1,"")
+        option(c,"--item",5,"")
+        option(c,"--lineage",1,"")
+        option(c,"--task",1,"")
+        option(c,"--round",5,"")
+        option(c,"--evidence",9,"")
+        let _ = step(c,"exclusive")
+        option(c,"--dry-run",258,"check and preview recovery (default)")
+        option(c,"--apply",258,"archive the claim, append an audit event, then release")
+    } else if handoff {
+        option(c,"--dispatch",1,"")
+        option(c,"--task",1,"")
+        option(c,"--checkpoint",9,"")
+        option(c,"--dry-run",2,"preview without stopping or starting a worker or persisting state")
+        let _ = step(c,"exclusive")
+        option(c,"--rate-limited",258,"the current provider returned HTTP 429")
+        option(c,"--weekly-exhausted",258,"the exact Devin predecessor ended on failed_precondition: weekly usage quota exhausted")
+        option(c,"--running-credential",260,"check the exact running Devin credential for exhaustion or overage before fencing")
+        option(c,"--credential-id",4,"known credential of that failed turn (optional)")
+    } else {
+        option(c,"--profile",1,"")
+        option(c,"--item",5,"")
+        option(c,"--task-json",1,"")
+        option(c,"--spec-file",9,"")
+        option(c,"--repo",1,"")
+        option(c,"--decision",0,"apply an unused approval receipt on the audited Jev route")
+        option(c,"--selector",0,"with --decision, assert the expected approved selector")
+        option(c,"--dry-run",2,"preview without starting a worker or persisting state")
+    }
+    let _ = tell(c,"epilog","Exit 0: ready or successful dry run; 2: input or gate error; 3: no quota usage; 4: follow the approval diagnostic; 5: wait; 6: exhausted; 7: inspect Orca receipt, do not repeat blindly; 9: route decision refused; 10: scope refused; 11: needs_split (no route fits the task context).")
+}
+
+fn owner_event(c: u64) needs { Host } {
+    option(c,"--item",5,"owner item number")
+    option(c,"--event",1,"owner comment event ID, e.g. e4962")
+}
+
+fn override_arguments(c: u64) needs { Host } {
+    begin(c,"reserve-override","Let review roles use a pool's weekly reserve, on an owner comment that quota-gate re-checks on every use. Exit 0 ok, 1 nothing to remove, 2 refused.")
+    option(c,"--file",0,"default: RESERVE_OVERRIDES, else ~/.conductor/reserve-overrides.json")
+    let _ = tell(c,"commands","command")
+    subcommand(c,"add","add or replace the entry for one pool and owner event")
+    option(c,"--pool",1,"")
+    let _ = tell(c,"roles","comma separated, out of %s")
+    option(c,"--roles",1,"")
+    option(c,"--floor",17,"weekly quota fraction that stays untouched, e.g. 0.0")
+    option(c,"--expires",1,"ISO 8601 with zone, e.g. 2026-12-10T07:00:00Z")
+    let _ = tell(c,"condition","must be %s: the override applies only while that pool cannot serve")
+    option(c,"--while-exhausted",1,"")
+    owner_event(c)
+    subcommand(c,"list","show every entry and whether the gate would apply it now")
+    subcommand(c,"remove","remove the entries of one owner event")
+    option(c,"--pool",0,"only this pool's entry")
+    owner_event(c)
+}
+
+fn install_target(c: u64, required: u64) needs { Host } {
+    option(c,"--target",required,"git work-tree root to install into")
+    option(c,"--policy-dir",0,"policy directory (default: $$POLICY_DIR, else the toolkit default, see docs/install.md)")
+    option(c,"--omp-config",0,"omp config.yml (default: $$OMP_CONFIG, else ~/.omp/agent/config.yml)")
+}
+
+fn installer_arguments(c: u64) needs { Host } {
+    begin(c,"conductor-install","Project-local conductor-orca installer. See docs/install.md.")
+    let _ = tell(c,"commands","cmd")
+    subcommand(c,"plan","dry run: list every write, change nothing")
+    install_target(c,1)
+    option(c,"--with-omp-rules",2,"symlink rules/ttsr/*.md into <target>/.omp/rules")
+    subcommand(c,"install","apply; idempotent")
+    install_target(c,1)
+    option(c,"--with-omp-rules",2,"symlink rules/ttsr/*.md into <target>/.omp/rules")
+    subcommand(c,"uninstall","remove only unmodified entries listed in the manifest")
+    install_target(c,1)
+    subcommand(c,"verify","manifest integrity + synthetic gate smoke test")
+    install_target(c,1)
+    option(c,"--live",2,"also run the installed policy-check (and alias-guard with --profile) on live inputs")
+    option(c,"--profile",0,"")
+    option(c,"--require-routing",2,"also require conductor.py, orca and omp, and run one benign installed `pick <profile> implement` (needs --profile)")
+    option(c,"--rehearsal",2,"allow --require-routing to run with fixture or overridden dependencies; the result is labelled rehearsal and never ready")
+    option(c,"--trust-override",2,"vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency (mode attested-override)")
+    option(c,"--omp",2,"also run `omp ttsr list` in the target (omp may populate its own cache under HOME and reads project config)")
+    subcommand(c,"detect","available/configured/usable/proven per component")
+    install_target(c,0)
+    option(c,"--probe",2,"run read-only probes (installed gates after an integrity check, omp ttsr list, orca status/worktree/worker-list/worker-show, docker ps, loopback GETs)")
+    option(c,"--profile",0,"profile for alias-guard and Phoenix project name (default personal)")
+    option(c,"--trust-override",2,"vouch that a CONDUCTOR/ORCA/OMP override outside tests/fixtures is the real dependency")
+    option(c,"--dispatch",0,"Orca dispatch id; counts as proof only if it is this target's worktree and succeeded")
+    let _ = tell(c,"metavar","COMPONENT:LEVEL")
+    option(c,"--require",96,"")
+}
+
+fn gc_arguments(c: u64) needs { Host } {
+    begin(c,"","")
+    let _ = tell(c,"commands","mode")
+    subcommand(c,"worktrees","")
+    option(c,"--apply",2,"actually remove data; owner approval required")
+    subcommand(c,"sweep","report storage quiet for at least seven days")
+    option(c,"--apply",2,"remove eligible data; owner approval required")
+    option(c,"--retention",8,"dry-run override for config/retention.json")
+    option(c,"--report",8,"write a dry-run report to this path instead")
+    option(c,"--metadata-only",2,"dry run without reading Git metadata")
+    option(c,"--approve-file",8,"TSV: unit path, fingerprint, optional drop-git")
+    option(c,"--approved-ref",0,"owner approval reference for --approve-file")
+}
+
+fn session_arguments(c: u64) needs { Host } {
+    begin(c,"session-report","")
+    let _ = tell(c,"default","personal")
+    option(c,"--profile",0,"")
+    let _ = emit(c,"number","",0,7)
+    option(c,"--days",4,"rolling days, default 7")
+    option(c,"--since",0,"explicit ISO-8601 UTC lower bound instead of --days")
+    option(c,"--as-of",0,"ISO-8601 UTC upper bound; default now")
+    option(c,"--by-task",2,"include task summaries and per-dispatch metrics")
+    let _ = step(c,"ledger")
+    option(c,"--ledger",8,"")
+    option(c,"--omp-sessions",8,"")
+    option(c,"--claude-projects",40,"")
+}
+
+fn hook_arguments(c: u64) needs { Host } {
+    begin(c,"install-pre-push","Write a pre-push hook that calls alias-guard.")
+    option(c,"worktree",0,"")
+    let _ = tell(c,"default","")
+    option(c,"--profile",0,"default profile baked into the hook (CONDUCTOR_PROFILE overrides)")
+    option(c,"--force",2,"overwrite an existing pre-push hook")
+}
+
+fn claude_arguments(c: u64) needs { Host } {
+    begin(c,"install-claude-hooks","Install the conductor guard hooks into a worktree's project-level .claude/settings.json (dry run unless --apply).")
+    option(c,"worktree",0,"")
+    option(c,"--apply",2,"write the file (default: print what would happen)")
+    option(c,"--remove",2,"undo a previous install (restores the original file when untouched since)")
+    option(c,"--scope-file",0,"path of the scope file the dispatcher writes (sets CONDUCTOR_SCOPE_FILE in the project env)")
+    option(c,"--flags-path",0,"flag ledger path under ~/.conductor (sets CONDUCTOR_HOOK_FLAGS; default ~/.conductor/hook-flags.jsonl)")
+    let _ = tell(c,"type","json")
+    let _ = tell(c,"metavar","JSON")
+    option(c,"--launch-env",0,"Conductor's Claude dispatch environment")
+    option(c,"--local",2,"use .claude/settings.local.json (not meant to be committed) instead of settings.json")
+}
+
+fn route_arguments(c: u64) needs { Host } {
+    begin(c,"route-decision","")
+    let _ = tell(c,"commands","command")
+    subcommand(c,"record","")
+    option(c,"--task",9,"")
+    option(c,"--profile",1,"")
+    option(c,"--item",5,"")
+    option(c,"--repo",1,"")
+    option(c,"--worktree",1,"new-child, new-top-level or a stable existing worktree ID")
+    option(c,"--spec-file",9,"")
+    option(c,"--selector",1,"")
+    let _ = tell(c,"choices","approvers")
+    option(c,"--approver",1,"")
+    option(c,"--reason",1,"")
+    option(c,"--owner-ref",0,"owner comment event, or delegate comment event on the grant item")
+    option(c,"--question-ref",0,"dispatched item's ask event; required for --approver delegate")
+    option(c,"--ttl",0,"positive duration in s, m, h or d (default 24h for owner, 2h for delegate)")
+    option(c,"--dry-run",2,"verify approval and print binding without claiming it")
+}
+
+fn arguments(c: u64, mode: u8) needs { Host } {
+    if mode <= 20 { evidence_arguments(c,mode) }
+    else if mode == 21 { dispatch_arguments(c) }
+    else if mode == 23 { override_arguments(c) }
+    else if mode == 24 { installer_arguments(c) }
+    else if mode == 25 { gc_arguments(c) }
+    else if mode == 26 { session_arguments(c) }
+    else if mode == 27 { hook_arguments(c) }
+    else if mode == 28 { claude_arguments(c) }
+    else if mode == 29 { route_arguments(c) }
+    let _ = step(c,"parse")
+}

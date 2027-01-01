@@ -1,0 +1,124 @@
+namespace conductor
+
+fn dispatch_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"handoff_mode") != 0 {
+        if step(c,"invalid_credential") != 0 {
+            let _ = tell(c,"usage","--credential-id requires --weekly-exhausted and a positive credential id")
+            return 2
+        }
+        if step(c,"invalid_running") != 0 {
+            let _ = tell(c,"usage","--running-credential requires a positive credential id")
+            return 2
+        }
+        let _ = step(c,"handoff")
+    } else {
+        let recovery = step(c,"recovery_mode") != 0
+        if !recovery && step(c,"unbound") != 0 {
+            let _ = tell(c,"usage","--selector requires --decision")
+            return 2
+        }
+        if step(c,"invalid_item") != 0 {
+            let _ = tell(c,"invalid","item must be positive")
+            return 2
+        }
+        if recovery { let _ = step(c,"recover") }
+        else { let _ = step(c,"dispatch") }
+    }
+    0
+}
+
+// Claims remain consumed after interruption. The receipt index must be durable
+// before the caller may return an ID. The host latches the first I/O exception.
+fn publish_receipt(c: u64) -> i32 needs { Host } {
+    let count = step(c,"claims")
+    for i in 0..count { let _ = index(c,"claim",i) }
+    let _ = step(c,"receipt")
+    let _ = step(c,"index")
+    0
+}
+
+fn override_cli(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"rules")
+    let remove = step(c,"removing") != 0
+    if step(c,"adding") != 0 { let _ = step(c,"add") }
+    else if remove { let _ = step(c,"remove") }
+    else { let _ = step(c,"list") }
+    let _ = step(c,"write")
+    if remove && step(c,"removed") == 0 { 1 } else { 0 }
+}
+
+fn installer_cli(c: u64) -> i32 needs { Host } {
+    if tell(c,"is","plan") != 0 { let _ = step(c,"plan") }
+    else if tell(c,"is","install") != 0 { let _ = step(c,"install") }
+    else if tell(c,"is","uninstall") != 0 { let _ = step(c,"uninstall") }
+    else if tell(c,"is","verify") != 0 { let _ = step(c,"verify") }
+    else {
+        let _ = step(c,"detect")
+        if step(c,"unmet") != 0 { return 1 }
+        return 0
+    }
+    step(c,"exit").to_i32()
+}
+
+fn gc_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"sweeping") != 0 {
+        if step(c,"apply") != 0 && step(c,"overrides") != 0 {
+            let _ = tell(c,"usage","--retention, --report and --metadata-only are dry-run only")
+            return 2
+        }
+        if step(c,"unpaired") != 0 {
+            let _ = tell(c,"usage","--approve-file and --approved-ref must be supplied together")
+            return 2
+        }
+        return step(c,"sweep").to_i32()
+    }
+    if step(c,"apply") != 0 { let _ = step(c,"locked_scan") }
+    else { let _ = step(c,"scan") }
+    let _ = step(c,"summary")
+    if step(c,"errors") != 0 { 1 } else { 0 }
+}
+
+fn session_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"invalid_profile") != 0 {
+        let _ = tell(c,"usage","expected a lower-case profile and a positive day count")
+        return 2
+    }
+    let _ = step(c,"bounds")
+    if step(c,"empty") != 0 {
+        let _ = tell(c,"usage","expected a valid, non-empty ISO-8601 time window")
+        return 2
+    }
+    let _ = step(c,"roots")
+    if step(c,"ledger") == 0 { return 2 }
+    let _ = step(c,"write")
+    0
+}
+
+fn pre_push_cli(c: u64) -> i32 needs { Host } {
+    if step(c,"resolve") == 0 {
+        let _ = step(c,"refuse")
+        return 3
+    }
+    if step(c,"conflict") != 0 {
+        let _ = step(c,"existing")
+        return 2
+    }
+    let _ = step(c,"prepare")
+    let _ = step(c,"write")
+    let _ = step(c,"permissions")
+    let _ = step(c,"print")
+    0
+}
+
+fn hooks_cli(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"validate")
+    let _ = step(c,"plan")
+    if step(c,"apply") != 0 { let _ = step(c,"commit") }
+    0
+}
+
+fn receipt_cli(c: u64) -> i32 needs { Host } {
+    let _ = step(c,"record")
+    let _ = step(c,"write")
+    0
+}

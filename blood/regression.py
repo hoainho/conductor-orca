@@ -49,10 +49,20 @@ def main():
         env = dict(HOME=str(base / "home"), TMPDIR=str(base / "tmp"), PATH=f"{base}/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                    PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", GIT_CONFIG_NOSYSTEM="1",
                    GIT_CONFIG_GLOBAL="/dev/null", GIT_ALLOW_PROTOCOL="file", LC_ALL="C", PYTHONUTF8="1")
+        if "--sync-maintenance" in sys.argv[4:]:
+            # Keep fixture commit maintenance in the foreground so snapshots
+            # cannot race a Git repack. No Git settings persist.
+            env.update(GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.autoDetach",
+                       GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.autoDetach",
+                       GIT_CONFIG_VALUE_1="false")
         subprocess.run(["git", "clone", "-q", "--no-local", "--single-branch", str(ROOT), str(repo)],
                        check=True, env=env)
         if source != ROOT:
             shutil.copytree(source / "conductor_orca", repo / "conductor_orca", dirs_exist_ok=True)
+            shutil.copytree(source / "native-bin", repo / "native-bin")
+            shutil.copytree(source / "bin", repo / "bin", dirs_exist_ok=True)
+            installer = Path("hooks/claude-code/install_claude_hooks.py")
+            shutil.copy2(source / installer, repo / installer)
         # Fixture-only equivalent: name the disposable file explicitly instead of --local.
         fixture = repo / "tests/test_claude_hooks.py"
         fixture.write_text(fixture.read_text().replace('"config", "--local",', '"config", "--file", ".git/config",'))

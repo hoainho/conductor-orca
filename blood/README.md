@@ -1,3 +1,5 @@
+> **Current build and evidence** — [24 Blood command entrypoints](vertical/README.md). The following report describes the earlier 19-function experiment. Its timing files are historical. The source and build script now produce the newer hybrid candidate.
+
 # Conductor v9 → anomalyco/Blood · isolated migration evidence
 
 **Partial migration, 2027-01-01.** The candidate runs 19 compiled Blood functions behind the existing CLI and Python modules. The shared scope matcher is fully native. Other workflows use selected native logic and retain Python adapters or remain Python. It would be premature to switch a checkout, automation or installation to this build. The existing v9 and health revisions, reference tests, fixtures, and expected outputs are unchanged.
