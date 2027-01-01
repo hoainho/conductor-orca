@@ -227,11 +227,22 @@ fn index_phrase(choice:IndexChoice,subjects:IndexSubjects) -> bool needs { Codec
     }
     true
 }
-fn index_grounded(mut choice:IndexChoice,term:str,asked:bool,supported:bool,complete:bool,excluded:str) -> str needs { Codec } {
+fn index_grounded(mut choice:IndexChoice,intent:IndexIntent,asked:bool,supported:bool,complete:bool) -> str needs { Codec } {
+    let term=intent.focus.clone()
+    let excluded=intent.exclude.clone()
     let decision=index_decision(choice,asked,supported,complete)
     if decision!="matched" || field(parsed(choice.hit),"match")=="ledger_outcome" { return decision }
     let subjects=index_subjects(term)
     if subjects.content.is_empty() || subjects.content.len()>8 { return "no_informative_match" }
+    if intent.condition!="" {
+        // The approved, independently matched condition is a second anchor
+        // even if a compound was shortened. Require a separate positive
+        // subject and never rerank to a different condition or rely on a
+        // matching exclusion alone. A close tie still abstains above.
+        let terms=index_terms(choice.hit)
+        for noun in subjects.words { if terms.contains(noun) { return "matched" } }
+        return "no_informative_match"
+    }
     if excluded!="" {
         let omit=index_subjects(excluded)
         if omit.words.is_empty() || subjects.words.is_empty() { return "no_informative_match" }
@@ -285,7 +296,7 @@ fn index_selected(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:
         if supported { index_candidate(mut choice,row,ws,index_score(vec,query)?,filter) }
     }
     let complete=local==work.rows.len() && proof.previous==proof.next
-    let status=index_grounded(mut choice,intent.focus,true,supported,complete,intent.exclude)
+    let status=index_grounded(mut choice,intent,true,supported,complete)
     let hit="null"
     let checked=false
     if status=="matched" {

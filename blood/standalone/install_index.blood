@@ -256,7 +256,7 @@ fn index_run(dir:std.os.DirFd,work:IndexWork,proof:SourceProof,port:str,ws:str,m
             if find && supported { index_candidate(mut choice,row,ws,dot,filter) }
         }
     }
-    let reason=index_grounded(mut choice,intent.focus,find,supported,embedded==work.rows.len(),intent.exclude)
+    let reason=index_grounded(mut choice,intent,find,supported,embedded==work.rows.len())
     let hit=if reason=="matched" { choice.hit.clone() } else { "null" }
     update_json(parsed(index_report(work,model,indexed,embedded,writes,vectors,hit)),
         ["deferred","$deferred","recall_status",q(reason),"local_vectors","$local","server_embedded","$server","server_check",q("vsearch")])
