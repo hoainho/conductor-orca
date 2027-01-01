@@ -84,6 +84,20 @@ If restoring from backup, first preserve the current project, metadata and post-
 
 For deliberate uninstall use the active checkout's `bin/conductor-install uninstall --target "$P"`. Project state, private memory and backup directories remain. Never commit or upload these files.
 
+During removal of an upgraded install, the installer renames `.blood-v1` to `.blood-removing` before unlinking files and retains the alternate as `.blood-retired-<inode>`. If the installer reports unfinished removal, keep writers paused and resume only the original uninstall from the same checkout. Older versions could leave `.blood-v1` with missing installation metadata. That state cannot establish removal intent. For ambiguous metadata or conflicting markers, stop, preserve all files and snapshots, and compare with a verified private backup with the owner. Never rename markers or install over the conflict.
+
+## Migrating reserve approvals
+
+An owner comment about review alone cannot also authorize verification, security, a zero floor, an expiry or an exhaustion condition. Two older v9 examples assumed those terms when adding a grant and then expected the gate to attribute it. The gate now waits when an exception is needed and that evidence is missing. The second example also lacked fresh Codex timestamps. Each required account needs a weekly exhaustion reading with a future reset and a `fetchedAt` in milliseconds no more than 300 seconds old. A positive balance below reserve still counts as remaining quota.
+
+For an explicit multi-role exception the owner must specify all terms together in the original item. This synthetic example illustrates the entire comment at a fixture clock of 2027-01-01 UTC. Use only newly authorized terms and the actual item and event reference. The CLI checks the event again at use time.
+
+```text
+approve-reserve-override {"pool":"devin","roles":["review","verify","security"],"floor":0.0,"expires_at":"2027-03-01T00:00:00Z","while_exhausted":"openai-codex"}
+```
+
+For scripts using `pick`, the main contract returns 2 for errors and 3 for capacity. Set `PICK_CONTRACT=v9` for v9 independent escalation exit 4 with the default ranking, or use `--chain-order` for v9 chain ranking.
+
 ## Coordinated private backup and restore
 
 The installer alternate contains managed installation metadata only. Back up the **whole project** including Git metadata, policy and OMP dependencies, `.conductor-orca` configuration, manifest, ledger, receipts, task state, index, source receipt and alternate, any project rules and hooks. Preserve both toolkit checkouts and their Git identities. Store the backup privately on an encrypted local volume outside every input. Never send this data to NanoBrain or include it in reports.
