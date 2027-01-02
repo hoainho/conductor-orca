@@ -100,3 +100,10 @@ Validation evidence: `docs/examples/ttsr-validation.txt` (19 cases, prefilter by
 
 A context pack costs about 3 Jev calls (about 1 s total) plus about 1.5 s of nano-brain queries.
 Calibration seen in validation: `noul` returned 0.77-0.99 for violations and 0.03-0.26 for clean cases; one `alias-guard` negative scored 0.64-0.68 until the profile was written in the field format (`remote_prefixes=[...]`), so keep that format in specs.
+
+## OMP AI Office rehearsal (opt-in)
+
+The [revision-bound workflow rehearsal](extensions/omp-ai-office/README.md)
+exercises a fixed synthetic artifact against the existing Conductor picker and
+isolated verification/review fixtures, with no live provider calls or worker
+launch. It does not replace routing, install itself, or change acceptance gates.

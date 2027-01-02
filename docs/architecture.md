@@ -109,3 +109,14 @@ The current live policy predates these version-1 records. The proposed, unapplie
 - optionally declare each active profile's `roles_needed` explicitly (absence currently means every policy role).
 
 `policy-check` intentionally reports these differences until the policy owner commits that migration. This repository does not edit the live policy.
+
+### OMP AI Office rehearsal
+
+The opt-in [workflow rehearsal](../extensions/omp-ai-office/README.md) is outside
+the core CLI gate and the installation path: it checks exact fixture selections
+from the existing picker, exercises revision-bound artifact receipts and review,
+and dispatches only local doubles for a fixed synthetic task. This makes the
+candidate testable without granting it a competing worker lifecycle authority
+or changing the MiniMax-only-for-chore policy. Live role binding, native attempt
+receipts and official versioned worker-report acceptance remain separate future
+integration gates.
