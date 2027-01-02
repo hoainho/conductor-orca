@@ -1,0 +1,16 @@
+{
+  "name": "team-orchestrator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "check": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5.9.3",
+    "@oh-my-pi/pi-coding-agent": "19.9.1",
+    "@oh-my-pi/pi-ai": "19.9.1",
+    "@oh-my-pi/pi-catalog": "19.9.1"
+  }
+}
